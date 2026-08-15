@@ -53,6 +53,10 @@ import numpy as np
 # mechanism" move the plugin makes (plugin/conda_model_plugin/fetch.py re-exports the runtime's).
 from conda_model_runtime import dispatch
 from conda_model_runtime.ensure import ensure_weights
+from conda_model_runtime.exceptions import (
+    ModelMaterializationError,
+    PointerValidationError,
+)
 
 EMBED_MODEL_ID = "bge-small-en"     # retrieval model_id (see build_channel.build_model_pkg)
 CHAT_MODEL_ID = "qwen2.5-0.5b"      # generation model_id
@@ -96,7 +100,11 @@ def _ensure_weights(prefix: str, model_id: str) -> str:
         _err(f"{MSG}: no pointer for {model_id} at {ptr}")
         _err(f"  is {model_id} installed? `conda install notes-qa` pulls it as a dependency.")
         return ""
-    return ensure_weights(ptr, prefix)
+    try:
+        return ensure_weights(ptr, prefix)
+    except (PointerValidationError, ModelMaterializationError, OSError) as exc:
+        _err(f"{MSG}: failed to materialize weights for {model_id}: {exc}")
+        return ""
 
 
 # --------------------------------------------------------------------------------------------------
@@ -287,7 +295,6 @@ def cmd_index(argv: list[str]) -> int:
 
     weights = _ensure_weights(prefix, EMBED_MODEL_ID)
     if not weights or not os.path.isfile(weights):
-        _err(f"{MSG}: embedding weights unavailable (offline? pointer valid but GGUF not fetched)")
         return 1
 
     with _EmbeddingServer(prefix, weights) as srv:
@@ -323,7 +330,6 @@ def cmd_ask(argv: list[str]) -> int:
 
     embed_weights = _ensure_weights(prefix, EMBED_MODEL_ID)
     if not embed_weights or not os.path.isfile(embed_weights):
-        _err(f"{MSG}: embedding weights unavailable (offline?)")
         return 1
 
     with _EmbeddingServer(prefix, embed_weights) as srv:
@@ -344,7 +350,6 @@ def cmd_ask(argv: list[str]) -> int:
 
     chat_weights = _ensure_weights(prefix, CHAT_MODEL_ID)
     if not chat_weights or not os.path.isfile(chat_weights):
-        _err(f"{MSG}: chat weights unavailable (offline?)")
         return 1
 
     srcs = sorted(set(h["source"] for h in hits))
