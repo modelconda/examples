@@ -1,0 +1,48 @@
+name: Standalone application with model weights
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/standalone-build.yml"
+      - ".github/workflows/standalone-offline.yml"
+      - "apps/doc-summarizer/**"
+      - "recipes/**"
+      - "runtime/**"
+      - "scripts/build_recipes.py"
+      - "scripts/test_recipes.py"
+      - "scripts/test_standalone.py"
+      - "standalone/doc-summarizer-offline/**"
+      - "pyproject.toml"
+      - "pixi.lock"
+  pull_request:
+    paths:
+      - ".github/workflows/standalone-build.yml"
+      - ".github/workflows/standalone-offline.yml"
+      - "apps/doc-summarizer/**"
+      - "recipes/**"
+      - "runtime/**"
+      - "scripts/build_recipes.py"
+      - "scripts/test_recipes.py"
+      - "scripts/test_standalone.py"
+      - "standalone/doc-summarizer-offline/**"
+      - "pyproject.toml"
+      - "pixi.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/standalone-build.yml
+    with:
+      include-model-weights: true
+      job-name: doc-summarizer with packaged GGUF (osx-arm64)
+      manifest-root: standalone/doc-summarizer-offline
+      model-mode: packaged
+      retention-days: 3

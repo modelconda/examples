@@ -1,0 +1,27 @@
+[workspace]
+name = "conda-model-doc-summarizer-offline"
+version = "0.1.0"
+channels = [
+  "http://127.0.0.1:8765",
+  "https://repo.anaconda.com/pkgs/main",
+]
+platforms = ["osx-arm64"]
+
+[feature.ship.dependencies]
+python = "3.13.*"
+doc-summarizer = { version = "==2.1.0", build = "py_1" }
+"qwen2.5-0.5b-gguf-weights" = { version = "==1.0.0", build = "q4_k_m_0" }
+
+[environments]
+ship = { features = ["ship"], no-default-feature = true }
+
+[tool.conda-ship]
+runtime-name = "doc-summarizer"
+artifact-name = "doc-summarizer-offline"
+runtime-version = "0.1.0"
+delegate-executable = "doc-summarizer"
+artifact-layout = "embedded"
+source-environment = "ship"
+docs-url = "https://github.com/modelconda/examples"
+install-scheme = "user-data"
+install-name = "conda-model-doc-summarizer-offline"
