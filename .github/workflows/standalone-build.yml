@@ -1,0 +1,159 @@
+name: Build standalone application
+
+on:
+  workflow_call:
+    inputs:
+      include-model-weights:
+        description: Build the optional package-owned Qwen GGUF
+        required: false
+        type: boolean
+        default: false
+      job-name:
+        description: Display name for the build job
+        required: true
+        type: string
+      manifest-root:
+        description: Directory containing the source pixi.toml
+        required: true
+        type: string
+      model-mode:
+        description: Expected model delivery mode
+        required: true
+        type: string
+      retention-days:
+        description: Retention for the review artifact
+        required: true
+        type: number
+
+jobs:
+  build:
+    name: ${{ inputs.job-name }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11 # v0.9.6
+        with:
+          environments: package
+
+      - name: Build the repository-owned channel
+        shell: bash
+        env:
+          INCLUDE_MODEL_WEIGHTS: ${{ inputs.include-model-weights }}
+        run: |
+          arguments=()
+          if [ "$INCLUDE_MODEL_WEIGHTS" = true ]; then
+            arguments+=(--include-model-weights)
+          fi
+          pixi run --locked --environment package python scripts/build_recipes.py \
+            "${arguments[@]}"
+
+      - name: Test the package-owned model lifecycle
+        if: inputs.include-model-weights
+        run: |
+          pixi run --locked --environment package python scripts/test_recipes.py \
+            --include-model-weights
+
+      - name: Serve the channel and create the source lock
+        id: channel
+        shell: bash
+        env:
+          MANIFEST_ROOT: ${{ inputs.manifest-root }}
+        run: |
+          set -euo pipefail
+
+          ./.pixi/envs/package/bin/python -m http.server 8765 \
+            --bind 127.0.0.1 \
+            --directory channel \
+            > "${RUNNER_TEMP}/conda-model-channel.log" 2>&1 &
+          pid="$!"
+          echo "pid=${pid}" >> "$GITHUB_OUTPUT"
+
+          ready=false
+          for _ in {1..20}; do
+            if curl --fail --silent --show-error \
+              http://127.0.0.1:8765/noarch/repodata.json > /dev/null \
+              && curl --fail --silent --show-error \
+              http://127.0.0.1:8765/osx-arm64/repodata.json > /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            cat "${RUNNER_TEMP}/conda-model-channel.log" >&2
+            exit 1
+          fi
+
+          pixi lock --manifest-path "${MANIFEST_ROOT}/pixi.toml"
+
+      - name: Build with conda-ship 0.9.0
+        id: ship
+        uses: jezdez/conda-ship@c5a6b59d900bfeeb0dfe744d960ea1fd3d95a981 # 0.9.0
+        with:
+          conda-ship-version: "0.9.0"
+          root: ${{ inputs.manifest-root }}
+
+      - name: Stop the temporary channel server
+        if: always() && steps.channel.outputs.pid != ''
+        shell: bash
+        env:
+          CHANNEL_PID: ${{ steps.channel.outputs.pid }}
+        run: kill "$CHANNEL_PID" || true
+
+      - name: Verify and test the standalone application
+        shell: bash
+        timeout-minutes: 15
+        env:
+          CHECKSUMS: ${{ steps.ship.outputs.checksums-path }}
+          DIST_PATH: ${{ steps.ship.outputs.dist-path }}
+          EXECUTABLE: ${{ steps.ship.outputs.binary-path }}
+          MODEL_MODE: ${{ inputs.model-mode }}
+        run: |
+          codesign --verify --strict --verbose=2 "$EXECUTABLE"
+          (
+            cd "$DIST_PATH"
+            shasum -a 256 --check "$(basename "$CHECKSUMS")"
+          )
+
+          arguments=(--executable "$EXECUTABLE")
+          case "$MODEL_MODE" in
+            thin) ;;
+            packaged) arguments+=(--expect-packaged-model) ;;
+            *) echo "Unknown model mode: $MODEL_MODE" >&2; exit 2 ;;
+          esac
+          ./.pixi/envs/package/bin/python scripts/test_standalone.py \
+            "${arguments[@]}"
+
+      - name: Archive the conda-ship output
+        id: archive
+        shell: bash
+        env:
+          ASSET_NAME: ${{ steps.ship.outputs.asset-name }}
+          DIST_PATH: ${{ steps.ship.outputs.dist-path }}
+        run: |
+          archive="${RUNNER_TEMP}/${ASSET_NAME}.tar"
+          files=(
+            "$ASSET_NAME"
+            "${ASSET_NAME}.cdx.json"
+            "${ASSET_NAME}.info.json"
+            "${ASSET_NAME}.packages.txt"
+            "${ASSET_NAME}.runtime.lock"
+            "${ASSET_NAME}.sha256"
+          )
+          tar -cf "$archive" -C "$DIST_PATH" "${files[@]}"
+          echo "path=${archive}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the conda-ship output
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.ship.outputs.asset-name }}
+          path: ${{ steps.archive.outputs.path }}
+          compression-level: 0
+          retention-days: ${{ inputs.retention-days }}
