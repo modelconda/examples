@@ -9,8 +9,8 @@ platforms = ["osx-arm64"]
 
 [feature.ship.dependencies]
 python = "3.13.*"
-doc-summarizer = { version = "==2.1.0", build = "py_1" }
-"qwen2.5-0.5b-gguf-weights" = { version = "==1.0.0", build = "q4_k_m_0" }
+doc-summarizer = { version = "==2.1.0", build = "py_2" }
+"qwen2.5-0.5b-gguf-weights" = { version = "==1.0.0", build = "q4_k_m_1" }
 
 [environments]
 ship = { features = ["ship"], no-default-feature = true }
