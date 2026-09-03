@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doc-summarizer"
+version = "2.1.0"
+description = "Minimal document summarizer backed by a conda-model package"
+requires-python = ">=3.10"
+dependencies = ["conda-model-runtime>=0.1.0"]
+
+[project.scripts]
+doc-summarizer = "doc_summarizer:main"
+
+[tool.setuptools]
+packages = ["doc_summarizer"]
