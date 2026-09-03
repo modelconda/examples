@@ -1,0 +1,130 @@
+name: Standalone application
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/standalone.yml"
+      - "apps/doc-summarizer/**"
+      - "recipes/**"
+      - "runtime/**"
+      - "scripts/build_recipes.py"
+      - "scripts/test_standalone.py"
+      - "standalone/doc-summarizer/**"
+      - "pyproject.toml"
+      - "pixi.lock"
+  pull_request:
+    paths:
+      - ".github/workflows/standalone.yml"
+      - "apps/doc-summarizer/**"
+      - "recipes/**"
+      - "runtime/**"
+      - "scripts/build_recipes.py"
+      - "scripts/test_standalone.py"
+      - "standalone/doc-summarizer/**"
+      - "pyproject.toml"
+      - "pixi.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Embedded doc-summarizer (osx-arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11 # v0.9.6
+        with:
+          environments: package
+
+      - name: Build the repository-owned channel
+        run: pixi run --locked --environment package build-channel
+
+      - name: Serve the channel and create the source lock
+        id: channel
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ./.pixi/envs/package/bin/python -m http.server 8765 \
+            --bind 127.0.0.1 \
+            --directory channel \
+            > "${RUNNER_TEMP}/conda-model-channel.log" 2>&1 &
+          pid="$!"
+          echo "pid=${pid}" >> "$GITHUB_OUTPUT"
+
+          ready=false
+          for _ in {1..20}; do
+            if curl --fail --silent --show-error \
+              http://127.0.0.1:8765/noarch/repodata.json > /dev/null \
+              && curl --fail --silent --show-error \
+              http://127.0.0.1:8765/osx-arm64/repodata.json > /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            cat "${RUNNER_TEMP}/conda-model-channel.log" >&2
+            exit 1
+          fi
+
+          pixi lock --manifest-path standalone/doc-summarizer/pixi.toml
+
+      - name: Build with conda-ship 0.9.0
+        id: ship
+        uses: jezdez/conda-ship@c5a6b59d900bfeeb0dfe744d960ea1fd3d95a981 # 0.9.0
+        with:
+          conda-ship-version: "0.9.0"
+          root: standalone/doc-summarizer
+
+      - name: Stop the temporary channel server
+        if: always() && steps.channel.outputs.pid != ''
+        shell: bash
+        env:
+          CHANNEL_PID: ${{ steps.channel.outputs.pid }}
+        run: kill "$CHANNEL_PID" || true
+
+      - name: Verify and test offline package bootstrap
+        shell: bash
+        env:
+          CHECKSUMS: ${{ steps.ship.outputs.checksums-path }}
+          DIST_PATH: ${{ steps.ship.outputs.dist-path }}
+          EXECUTABLE: ${{ steps.ship.outputs.binary-path }}
+        run: |
+          codesign --verify --strict --verbose=2 "$EXECUTABLE"
+          (
+            cd "$DIST_PATH"
+            shasum -a 256 --check "$(basename "$CHECKSUMS")"
+          )
+          ./.pixi/envs/package/bin/python scripts/test_standalone.py \
+            --executable "$EXECUTABLE"
+
+      - name: Archive the conda-ship output
+        id: archive
+        shell: bash
+        env:
+          ASSET_NAME: ${{ steps.ship.outputs.asset-name }}
+          DIST_PATH: ${{ steps.ship.outputs.dist-path }}
+        run: |
+          archive="${RUNNER_TEMP}/${ASSET_NAME}.tar.gz"
+          tar -czf "$archive" -C "$DIST_PATH" .
+          echo "path=${archive}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the conda-ship output
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.ship.outputs.asset-name }}
+          path: ${{ steps.archive.outputs.path }}
+          compression-level: 0
+          retention-days: 7
