@@ -2,12 +2,12 @@
 # notes-qa -- launcher for the RAG app (see apps/notes-qa/app.py).
 #
 # A plain $PREFIX/bin script (NOT a generated console-script), activation-independent, exactly like
-# runtime/bin/conda-model: derive the env prefix from this script's OWN location and hand off to the
+# runtime/bin/cm: derive the env prefix from this script's OWN location and hand off to the
 # env's python running the app. The app lives at $PREFIX/share/notes-qa/app.py (package content).
 BIN="$(cd "$(dirname "$0")" && pwd)"
 PREFIX="$(dirname "${BIN}")"
 # app.py self-locates by walking up from its own file, but be explicit: the runtime's ensure/dispatch
-# read the prefix from here too, and (like conda-model) under some layouts argv can't self-locate.
+# read the prefix from here too, and (like cm) under some layouts argv can't self-locate.
 export CONDA_MODEL_PREFIX="${PREFIX}"
 if [ -x "${BIN}/python" ]; then
   PY="${BIN}/python"
