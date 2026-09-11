@@ -72,7 +72,7 @@ def _verify_model(model: Path) -> None:
 
 
 def _assert_package_owns_model(prefix: Path, model: Path) -> None:
-    records = list((prefix / "conda-meta").glob("qwen2.5-0.5b-gguf-weights-*.json"))
+    records = list((prefix / "conda-meta").glob("qwen2.5-0.5b-weights-*.json"))
     if len(records) != 1:
         raise RuntimeError(f"unexpected model weight package records: {records}")
     record = json.loads(records[0].read_text(encoding="utf-8"))
