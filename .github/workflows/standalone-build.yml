@@ -93,11 +93,11 @@ jobs:
 
           pixi lock --manifest-path "${MANIFEST_ROOT}/pixi.toml"
 
-      - name: Build with conda-ship 0.9.0
+      - name: Build with conda-ship 0.9.1
         id: ship
-        uses: jezdez/conda-ship@c5a6b59d900bfeeb0dfe744d960ea1fd3d95a981 # 0.9.0
+        uses: conda-incubator/conda-ship@71788f3451524a4859ddc6435067cb176919832c # 0.9.1
         with:
-          conda-ship-version: "0.9.0"
+          conda-ship-version: "0.9.1"
           root: ${{ inputs.manifest-root }}
 
       - name: Stop the temporary channel server
