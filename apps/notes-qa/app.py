@@ -5,7 +5,7 @@ This is the APPLICATION half of the `notes-qa` consumer package. Everything it n
 ONE solve that `conda install notes-qa` runs:
 
   - bge-small-en-gguf   the EMBEDDING model (retrieval)     -- our channel, pinned + sha256-verified
-  - qwen2.5-0.5b-gguf   the CHAT model (generation)         -- our channel
+  - qwen2.5-0.5b   the CHAT model (generation)         -- our channel
   - llamacpp-engine     ONE engine (real llama.cpp)         -- pkgs/main, serves both models
   - faiss-cpu           the vector store                    -- pkgs/main, an ordinary conda edge
 
