@@ -4,8 +4,8 @@
 This is the APPLICATION half of the `notes-qa` consumer package. Everything it needs arrives in the
 ONE solve that `conda install notes-qa` runs:
 
-  - bge-small-en-gguf   the EMBEDDING model (retrieval)     -- our channel, pinned + sha256-verified
-  - qwen2.5-0.5b   the CHAT model (generation)         -- our channel
+  - bge-small-en        the EMBEDDING model (retrieval)     -- our channel, pinned + sha256-verified
+  - qwen2.5-0.5b        the CHAT model (generation)         -- our channel
   - llamacpp-engine     ONE engine (real llama.cpp)         -- pkgs/main, serves both models
   - faiss-cpu           the vector store                    -- pkgs/main, an ordinary conda edge
 
@@ -143,7 +143,11 @@ class _EmbeddingServer:
         # Inherit stderr so llama.cpp's own load logs pass through untouched (native-engine output is
         # not ours to reformat); its stdout is just request logging, which we drop.
         self.proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL)
-        self._wait_healthy()
+        try:
+            self._wait_healthy()
+        except BaseException:
+            self.__exit__()
+            raise
         return self
 
     def _wait_healthy(self) -> None:
@@ -177,13 +181,14 @@ class _EmbeddingServer:
         faiss.normalize_L2(vecs)
         return vecs
 
-    def __exit__(self, *exc) -> None:
+    def __exit__(self, *exc: object) -> None:
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+                self.proc.wait()
 
 
 # --------------------------------------------------------------------------------------------------
