@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "report-writer"
+version = "1.0.0"
+description = "Write reports with a model installed as a conda dependency"
+requires-python = ">=3.10"
+dependencies = ["conda-model-runtime>=0.1.0"]
+
+[project.scripts]
+report-writer = "report_writer:main"
+
+[tool.setuptools]
+packages = ["report_writer"]
