@@ -1,0 +1,15 @@
+[workspace]
+name = "model-application"
+channels = ["./channel", "https://repo.anaconda.com/pkgs/main"]
+platforms = ["osx-arm64"]
+
+[dependencies]
+python = "3.13.*"
+doc-summarizer = "2.1.0"
+
+[environments]
+runtime = []
+
+[tasks]
+fetch = { cmd = "cm fetch qwen2.5-0.5b", description = "Fetch and verify the pinned model" }
+summarize = { cmd = "doc-summarizer 'Conda installs applications together with their dependencies. This prototype includes a model and its inference engine in that same dependency graph.'", description = "Summarize synthetic text with the packaged model" }
