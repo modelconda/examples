@@ -40,8 +40,10 @@ jobs:
       - uses: prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11 # v0.9.6
         with:
           environments: package
+          global-environments: |
+            --channel https://conda.anaconda.org/conda-forge rattler-build==0.76.1
 
-      - name: Build the repository-owned channel
+      - name: Build repository-owned recipe-v1 channel
         shell: bash
         env:
           INCLUDE_MODEL_WEIGHTS: ${{ inputs.include-model-weights }}
