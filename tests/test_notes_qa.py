@@ -81,7 +81,7 @@ def test_server_startup_failure_stops_and_reaps_process(
     process, calls, stubborn = server_process
     if failure == "timeout":
         monkeypatch.setattr(app, "SERVER_BOOT_TIMEOUT", 0)
-        expected = RuntimeError
+        expected = app.EmbeddingServerError
     else:
 
         def interrupt(*args: object, **kwargs: object) -> NoReturn:
@@ -99,3 +99,95 @@ def test_server_startup_failure_stops_and_reaps_process(
     if stubborn:
         expected_calls.extend(("kill", ("wait", None)))
     assert calls == expected_calls
+
+
+@pytest.fixture
+def app(embedding_server: tuple[ModuleType, Any]) -> ModuleType:
+    return embedding_server[0]
+
+
+def test_binary_file_with_text_extension_is_skipped(
+    app: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "notes.txt"
+    path.write_bytes(b"%PDF-1.4\n\x00\x01binary")
+
+    assert app._read_document(str(path)) is None
+    assert "binary content, not text" in capsys.readouterr().err
+
+
+def test_text_is_cleaned_of_control_characters(app: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / "notes.md"
+    # Bytes, not write_text: Windows text mode would turn each "\n" into "\r\n".
+    path.write_bytes(b"tab\there\r\nbell\x07 and form\x0cfeed\n")
+
+    assert app._read_document(str(path)) == "tab\there\r\nbell and formfeed\n"
+
+
+def test_pdf_text_is_cleaned_of_nul(
+    app: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app, "_read_pdf", lambda path: "Quarterly\x00 report")
+
+    assert app._read_document("report.pdf") == "Quarterly report"
+
+
+def test_ask_on_stale_binary_store_names_files_and_fix(
+    app: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class Index:
+        ntotal = 2
+
+        def search(
+            self, qvec: object, k: int
+        ) -> tuple[list[list[float]], list[list[int]]]:
+            return [[1.0, 0.5]], [[0, 1]]
+
+    meta = [
+        {"source": "/docs/report.pdf", "text": "%PDF-1.4\x00garbage"},
+        {
+            "source": "/docs/notes.md",
+            "text": "The platform team owns the build pipeline.",
+        },
+    ]
+    monkeypatch.setattr(app, "_load_store", lambda store: (Index(), meta))
+    monkeypatch.setattr(app, "_ensure_weights", lambda prefix, model_id: __file__)
+
+    class Server:
+        def __init__(self, *args: object) -> None:
+            pass
+
+        def __enter__(self) -> Server:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            pass
+
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            return [[0.0]]
+
+    monkeypatch.setattr(app, "_EmbeddingServer", Server)
+    monkeypatch.setattr(
+        app.dispatch, "_run_llamacpp", lambda *a: pytest.fail("must not generate")
+    )
+    store = str(tmp_path / ".notes-qa")
+    monkeypatch.setenv("NOTES_QA_STORE", store)
+
+    with pytest.raises(app.StaleStoreError) as excinfo:
+        app.cmd_ask(["Who owns the build pipeline?"])
+    assert excinfo.value.sources == ["/docs/report.pdf"]
+    assert f"Delete {store}" in str(excinfo.value)
+
+
+def test_main_reports_notes_qa_errors_without_traceback(
+    app: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(argv: list[str]) -> int:
+        raise app.StaleStoreError("/store", ["/docs/report.pdf"])
+
+    monkeypatch.setitem(app._COMMANDS, "ask", fail)
+
+    assert app.main(["ask", "q"]) == 1
+    err = capsys.readouterr().err
+    assert "holds binary data" in err
+    assert "Traceback" not in err
