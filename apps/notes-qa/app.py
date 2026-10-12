@@ -54,6 +54,7 @@ import numpy as np
 from conda_model_runtime import dispatch
 from conda_model_runtime.ensure import ensure_weights
 from conda_model_runtime.exceptions import (
+    InvalidPromptError,
     ModelMaterializationError,
     PointerValidationError,
 )
@@ -69,10 +70,42 @@ MSG = "notes-qa"
 TEXT_EXTS = (".txt", ".md", ".markdown", ".rst", ".text")  # read as UTF-8 text
 PDF_EXTS = (".pdf",)                                        # extracted via pypdf (pkgs/main)
 SUPPORTED_EXTS = TEXT_EXTS + PDF_EXTS
+BINARY_SNIFF_BYTES = 8192           # a NUL in the first 8 KiB marks a "text" file as binary (git's rule)
+
+# C0 control characters other than tab, newline, and carriage return. They carry no meaning for
+# retrieval, and a NUL cannot be passed to llama.cpp on its argv.
+_CONTROL_CHARS = {c: None for c in range(0x20) if chr(c) not in "\t\n\r"}
+
+
+class NotesQaError(Exception):
+    """Base for every expected notes-qa failure. The message is shown to the user as-is."""
+
+
+class EmbeddingServerError(NotesQaError):
+    """The transient llama-server could not be started or did not answer an embeddings request."""
+
+
+class StaleStoreError(NotesQaError):
+    """The store holds chunks that cannot be sent to the chat model (binary data from an old index)."""
+
+    def __init__(self, store: str, sources: list[str]) -> None:
+        self.store = store
+        self.sources = sources
+        listed = "\n".join(f"    - {s}" for s in sources)
+        super().__init__(
+            f"{MSG}: the store at {store} holds binary data, not text, from:\n{listed}\n"
+            "  It was likely indexed by an older notes-qa that read these files as raw bytes.\n"
+            f"  Delete {store} and run `notes-qa index` again."
+        )
 
 
 def _err(msg: str) -> None:
     print(msg, file=sys.stderr)
+
+
+def _clean_text(text: str) -> str:
+    """Drop control characters (including NUL) that extraction or a stray byte can leave behind."""
+    return text.translate(_CONTROL_CHARS)
 
 
 def _self_prefix() -> str:
@@ -130,10 +163,10 @@ class _EmbeddingServer:
         self.base = f"http://127.0.0.1:{self.port}"
         self.proc: subprocess.Popen | None = None
 
-    def __enter__(self) -> "_EmbeddingServer":
+    def __enter__(self) -> _EmbeddingServer:
         server = os.path.join(self.prefix, "bin", "llama-server")
         if not os.path.isfile(server):
-            raise RuntimeError(
+            raise EmbeddingServerError(
                 f"{MSG}: llama-server not found at {server}\n"
                 "  the engine (llamacpp-engine -> llama.cpp) is not installed in this environment."
             )
@@ -142,12 +175,18 @@ class _EmbeddingServer:
         _err(f"{MSG}: starting embedding server on {self.base} (llama-server --embeddings)")
         # Inherit stderr so llama.cpp's own load logs pass through untouched (native-engine output is
         # not ours to reformat); its stdout is just request logging, which we drop.
-        self.proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL)
+        try:
+            self.proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL)
+        except OSError as exc:
+            raise EmbeddingServerError(f"{MSG}: could not start llama-server: {exc}") from exc
+        healthy = False
         try:
             self._wait_healthy()
-        except BaseException:
-            self.__exit__()
-            raise
+            healthy = True
+        finally:
+            # Startup failed (timeout, early exit, Ctrl-C): reap the server before the error propagates.
+            if not healthy:
+                self._stop()
         return self
 
     def _wait_healthy(self) -> None:
@@ -155,7 +194,9 @@ class _EmbeddingServer:
         health = f"{self.base}/health"
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
-                raise RuntimeError(f"{MSG}: embedding server exited early (rc={self.proc.returncode})")
+                raise EmbeddingServerError(
+                    f"{MSG}: embedding server exited early (rc={self.proc.returncode})"
+                )
             try:
                 with urllib.request.urlopen(health, timeout=2) as resp:
                     if resp.status == 200:
@@ -163,7 +204,9 @@ class _EmbeddingServer:
             except (urllib.error.URLError, OSError):
                 pass  # not up yet (connection refused) or still loading (503) -> keep polling
             time.sleep(0.5)
-        raise RuntimeError(f"{MSG}: embedding server did not become healthy within {SERVER_BOOT_TIMEOUT}s")
+        raise EmbeddingServerError(
+            f"{MSG}: embedding server did not become healthy within {SERVER_BOOT_TIMEOUT}s"
+        )
 
     def embed(self, texts: list[str]) -> np.ndarray:
         """POST to the OpenAI-compatible /v1/embeddings endpoint; return L2-normalized float32 vectors
@@ -173,15 +216,35 @@ class _EmbeddingServer:
             f"{self.base}/v1/embeddings", data=payload,
             headers={"Content-Type": "application/json"}, method="POST",
         )
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            body = json.load(resp)
-        # OpenAI shape preserves input order in `data`; sort by index to be safe.
-        rows = sorted(body["data"], key=lambda d: d.get("index", 0))
-        vecs = np.asarray([r["embedding"] for r in rows], dtype="float32")
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                body = json.load(resp)
+        except (urllib.error.URLError, OSError) as exc:  # HTTPError is a URLError
+            raise EmbeddingServerError(f"{MSG}: embeddings request failed: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise EmbeddingServerError(
+                f"{MSG}: embedding server returned invalid JSON ({exc.msg})"
+            ) from exc
+        try:
+            # OpenAI shape preserves input order in `data`; sort by index to be safe.
+            rows = sorted(body["data"], key=lambda d: d.get("index", 0))
+            embeddings = [r["embedding"] for r in rows]
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise EmbeddingServerError(
+                f"{MSG}: embedding server response is missing data[].embedding"
+            ) from exc
+        if len(embeddings) != len(texts):
+            raise EmbeddingServerError(
+                f"{MSG}: embedding server returned {len(embeddings)} vector(s) for {len(texts)} input(s)"
+            )
+        vecs = np.asarray(embeddings, dtype="float32")
         faiss.normalize_L2(vecs)
         return vecs
 
     def __exit__(self, *exc: object) -> None:
+        self._stop()
+
+    def _stop(self) -> None:
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -223,6 +286,7 @@ def _read_pdf(path: str) -> str:
     empty-chunk guard reports it."""
     try:
         from pypdf import PdfReader
+        from pypdf.errors import DependencyError, PyPdfError
     except ImportError:
         _err(f"{MSG}: cannot read {path}: pypdf is not installed "
              f"(it is a dependency of notes-qa; reinstall the package).")
@@ -230,22 +294,38 @@ def _read_pdf(path: str) -> str:
     try:
         reader = PdfReader(path)
         return "\n\n".join((page.extract_text() or "") for page in reader.pages)
-    except Exception as exc:  # pypdf raises a variety of parse errors on malformed/encrypted PDFs
+    except PyPdfError as exc:  # malformed, truncated, or encrypted (FileNotDecryptedError) PDFs
         _err(f"{MSG}: could not extract text from {path} ({type(exc).__name__}: {exc})")
         return ""
+    except DependencyError as exc:  # e.g. an AES-encrypted PDF needs the optional cryptography lib
+        _err(f"{MSG}: could not decrypt {path} ({exc})")
+        return ""
+    except OSError as exc:
+        _err(f"{MSG}: could not read {path} ({exc})")
+        return ""
+
+
+def _read_text(path: str) -> str | None:
+    """Read a text/markdown file as UTF-8. A file with a NUL in its first bytes is binary whatever
+    its extension says: skip it with a message rather than embed raw bytes as "text"."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError as exc:
+        _err(f"{MSG}: could not read {path} ({exc})")
+        return None
+    if b"\x00" in data[:BINARY_SNIFF_BYTES]:
+        _err(f"{MSG}: skipping {path} (binary content, not text)")
+        return None
+    return data.decode("utf-8", errors="replace")
 
 
 def _read_document(path: str) -> str | None:
     """Read one input file to plain text. PDF -> pypdf extraction; everything else -> UTF-8 text.
-    Returns None on an unreadable file (already reported) so the caller can skip it."""
-    if path.lower().endswith(PDF_EXTS):
-        return _read_pdf(path)
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            return fh.read()
-    except OSError as exc:
-        _err(f"{MSG}: could not read {path} ({exc})")
-        return None
+    Control characters (including NUL) are stripped so every chunk can reach the chat model.
+    Returns None on an unreadable or binary file (already reported) so the caller can skip it."""
+    text = _read_pdf(path) if path.lower().endswith(PDF_EXTS) else _read_text(path)
+    return None if text is None else _clean_text(text)
 
 
 def _chunk(text: str) -> list[str]:
@@ -345,6 +425,11 @@ def cmd_ask(argv: list[str]) -> int:
     if not hits:
         _err(f"{MSG}: nothing retrieved")
         return 1
+    # Text is cleaned at index time now, but a store built by an older notes-qa can hold raw file
+    # bytes. Name the files and the fix rather than send binary to the chat model.
+    stale = sorted({h["source"] for h in hits if "\x00" in h["text"]})
+    if stale:
+        raise StaleStoreError(store, stale)
 
     context = "\n\n".join(f"[{j + 1}] {h['text']}" for j, h in enumerate(hits))
     prompt = (
@@ -360,7 +445,11 @@ def cmd_ask(argv: list[str]) -> int:
     srcs = sorted(set(h["source"] for h in hits))
     _err(f"{MSG}: retrieved {len(hits)} chunk(s) from {len(srcs)} file(s); generating with {CHAT_MODEL_ID}")
     # Delegate generation to llama.cpp's own binary via the shared runtime -- no reimplemented inference.
-    return dispatch._run_llamacpp(prefix, chat_weights, prompt)
+    try:
+        return dispatch._run_llamacpp(prefix, chat_weights, prompt)
+    except InvalidPromptError as exc:
+        _err(f"{MSG}: cannot ask {CHAT_MODEL_ID}: {exc}")
+        return 1
 
 
 def cmd_status(argv: list[str]) -> int:
@@ -390,7 +479,7 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         return cmd(argv[1:])
-    except RuntimeError as exc:
+    except NotesQaError as exc:
         _err(str(exc))
         return 1
     except KeyboardInterrupt:
