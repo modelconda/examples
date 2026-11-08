@@ -20,7 +20,7 @@ def embedding_server(
     # Starting and stopping the server does not use the optional vector operations.
     for name in ("faiss", "numpy"):
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
-    path = Path(__file__).resolve().parent.parent / "apps" / "notes-qa" / "app.py"
+    path = Path(__file__).resolve().parents[2] / "apps" / "notes-qa" / "app.py"
     spec = importlib.util.spec_from_file_location("notes_qa", path)
     app = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(app)
