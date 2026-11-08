@@ -15,7 +15,7 @@ import pytest
     reason="recording checks require POSIX Bash, not the Windows WSL shim",
 )
 def test_demo_rejects_missing_channel(tmp_path: Path) -> None:
-    source = Path(__file__).resolve().parents[1] / "demos" / "demo.sh"
+    source = Path(__file__).resolve().parents[2] / "demos" / "demo.sh"
     script = tmp_path / "demos" / "demo.sh"
     script.parent.mkdir()
     assert source.is_file(), "demo script has not been implemented"
@@ -33,7 +33,7 @@ def test_demo_rejects_missing_channel(tmp_path: Path) -> None:
     reason="recording checks require POSIX Bash, not the Windows WSL shim",
 )
 def test_demo_requires_preparation_before_recording(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     script = tmp_path / "demos" / "demo.sh"
     script.parent.mkdir()
     shutil.copyfile(root / "demos" / "demo.sh", script)
