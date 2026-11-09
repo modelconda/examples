@@ -6,7 +6,6 @@ cd "$root"
 prefix="$root/demos/.env/application"
 model_prefix="$root/demos/.env/model"
 manifest="$root/examples/workspace/conda.toml"
-export CONDA_MODEL_NO_PREFETCH=1
 
 case "${1:-}" in
     prepare|application|workspace|check) ;;
