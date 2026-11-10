@@ -106,6 +106,23 @@ def main() -> int:
                             f"{model['model_id']}: {status}; size_bytes={model.get('size_bytes')}; gpu_mem_floor={model.get('gpu_mem_floor')}{reason}"
                         )
             return 0
+        fetched = set()
+
+        def fetch(name: str) -> None:
+            if not name or name.startswith("-"):
+                raise InventoryError("invalid model ID for fetch")
+            if name in fetched:
+                return
+            try:
+                subprocess.run(
+                    [str(prefix / "bin" / "cm"), "fetch", name],
+                    env=_cm_env(prefix),
+                    check=True,
+                )
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise InventoryError(f"could not fetch model {name}") from exc
+            fetched.add(name)
+
         if args.command == "up" and args.fetch is not None:
             names = args.fetch or [
                 model["model_id"]
@@ -113,26 +130,20 @@ def main() -> int:
                 if not model["weights_present"]
             ]
             for name in names:
-                if not name or name.startswith("-"):
-                    raise InventoryError("invalid model ID for fetch")
-                try:
-                    subprocess.run(
-                        [str(prefix / "bin" / "cm"), "fetch", name],
-                        env=_cm_env(prefix),
-                        check=True,
-                    )
-                except (OSError, subprocess.CalledProcessError) as exc:
-                    raise InventoryError(f"could not fetch model {name}") from exc
+                fetch(name)
         if args.command == "up":
             for model in discover(prefix, policy)["skipped"]:
                 print(
                     f"{model['model_id']}: {model['reason']} (size_bytes={model.get('size_bytes')})",
                     file=sys.stderr,
                 )
-        data = yaml.safe_dump(render(prefix, policy), sort_keys=False)
+        configuration = render(prefix, policy)
+        data = yaml.safe_dump(configuration, sort_keys=False)
         if args.command == "config":
             print(data, end="")
             return 0
+        for name in configuration["models"]:
+            fetch(name)
         with tempfile.TemporaryDirectory(prefix="model-swap-") as directory:
             path = Path(directory) / "config.yaml"
             path.write_text(data, encoding="utf-8")

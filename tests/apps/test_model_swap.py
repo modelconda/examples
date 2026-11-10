@@ -332,6 +332,96 @@ def test_fetch_ignores_inherited_cm_prefix(
     assert os.environ["CONDA_MODEL_CACHE"] == str(cache)
 
 
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("command", ["models", "config", "up"])
+def test_only_launch_verifies_present_models(prefix, monkeypatch, command):
+    inventory(prefix, [model("a"), model("b"), model("missing", weights_present=False)])
+    original_run = subprocess.run
+    calls = []
+    launches = []
+
+    def run(argv, **kwargs):
+        if argv[1] == "fetch":
+            calls.append((argv, kwargs))
+            return subprocess.CompletedProcess(argv, 0)
+        return original_run(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(
+        "model_swap.__main__._supervise", lambda argv: launches.append(argv) or 0
+    )
+    monkeypatch.setattr(sys, "argv", ["model-swap", "--prefix", str(prefix), command])
+    assert main() == 0
+    assert [argv[2] for argv, _ in calls] == (["a", "b"] if command == "up" else [])
+    assert all(
+        argv[0] == str(prefix / "bin" / "cm")
+        and kwargs["env"]["CONDA_MODEL_PREFIX"] == str(prefix)
+        and kwargs["check"]
+        for argv, kwargs in calls
+    )
+    assert bool(launches) == (command == "up")
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("fetch_args", [["--fetch"], ["--fetch", "missing", "missing"]])
+def test_fetch_missing_once_before_launch(prefix, monkeypatch, fetch_args):
+    inventory(prefix, [model("a"), model("missing", weights_present=False)])
+    original_run = subprocess.run
+    calls = []
+    launches = []
+
+    def run(argv, **kwargs):
+        if argv[1] == "fetch":
+            calls.append(argv[2])
+            if argv[2] == "missing":
+                inventory(prefix, [model("a"), model("missing")])
+            return subprocess.CompletedProcess(argv, 0)
+        return original_run(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(
+        "model_swap.__main__._supervise", lambda argv: launches.append(argv) or 0
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["model-swap", "--prefix", str(prefix), "up", *fetch_args]
+    )
+    assert main() == 0
+    assert calls == ["missing", "a"]
+    assert len(launches) == 1
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("fetch_args", [[], ["--fetch", "missing"]])
+@pytest.mark.parametrize("failure", ["exit", "oserror"])
+def test_fetch_failure_prevents_launch(
+    prefix, monkeypatch, capsys, fetch_args, failure
+):
+    inventory(prefix, [model("a"), model("missing", weights_present=False)])
+    original_run = subprocess.run
+    launches = []
+
+    def run(argv, **kwargs):
+        if argv[1] == "fetch":
+            if failure == "oserror":
+                raise OSError("unavailable")
+            raise subprocess.CalledProcessError(1, argv)
+        return original_run(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(
+        "model_swap.__main__._supervise", lambda argv: launches.append(argv)
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["model-swap", "--prefix", str(prefix), "up", *fetch_args]
+    )
+    assert main() == 1
+    assert (
+        "could not fetch model " + ("missing" if fetch_args else "a")
+        in capsys.readouterr().err
+    )
+    assert launches == []
+
+
 @pytest.mark.posix(reason="the cm and server fixtures are POSIX shell scripts")
 def test_render_order_and_policy(prefix, tmp_path):
     inventory(prefix, [model()])
