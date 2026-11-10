@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "model-swap"
+version = "0.1.0"
+description = "Serve installed models through llama-swap"
+requires-python = ">=3.10"
+dependencies = ["pyyaml"]
+
+[project.scripts]
+model-swap = "model_swap.__main__:main"
+
+[tool.setuptools]
+packages = ["model_swap"]
