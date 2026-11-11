@@ -1,13 +1,27 @@
 :orphan:
 
-# Serve many models with model-swap
+# Serve many models
 
-`model-swap` is an example consumer that builds a llama-swap configuration from the installed
-inventory, model pointers and engine descriptors. It does not depend on any particular model:
-install it alongside the models you want to serve. llama-swap starts and stops their engine servers;
-conda-model does not manage their residency.
+Choose a router based on the servers you want to run:
 
-## Install and inspect
+- **llama-swap** starts and stops separate engine servers and routes requests between them. The
+  `model-swap` reference implementation below generates its configuration from the installed
+  inventory, model pointers and engine descriptors. Native llama-swap discovery is proposed in
+  [#80](https://github.com/modelconda/examples/issues/80).
+- **llama.cpp router** routes compatible models through llama.cpp itself. A model-less
+  `conda model serve` hand-off that discovers installed models and generates its router preset is
+  proposed, not implemented; see [#83](https://github.com/modelconda/examples/issues/83).
+  The example below does not configure or start the llama.cpp router.
+
+Both approaches leave residency and routing policy to the serving tool, not conda-model. The rest
+of this page demonstrates one llama-swap integration, not a required interface for every deployment.
+
+## llama-swap example: model-swap
+
+`model-swap` does not depend on a particular model: install it alongside the models you want to
+serve. It generates a llama-swap configuration; llama-swap starts and stops the engine servers.
+
+### Install and inspect
 
 Build the main channel as described in the [first-model tutorial](../tutorials/first-model.md), then
 create an environment from that channel and `defaults`:
@@ -58,7 +72,7 @@ can unload the first model; inspect `/running` and the proxy log. Stop the foreg
 Ctrl-C. Newly installed models appear on the next `up`, not by hot reload. The app uses its own
 environment by default; activation or `conda run -n model-library model-swap up` selects it.
 
-## Model names in requests
+### Model names in requests
 
 Clients request the installed model ID. The engine's `request_model` descriptor field declares the
 name its server expects: the local weights path, the installed ID or a literal name. When it differs
@@ -69,7 +83,7 @@ in the response `model` field. An OpenAI serve entry without `request_model` is 
 than guessing a name. To preserve this mapping, `model-swap` rejects pointer `engine_args` containing
 `--served-model-name`, `--alias` or `-a`, including their `=value` forms.
 
-## Set a residency policy
+### Set a residency policy
 
 The following `policy.yaml` makes the one-at-a-time group explicit and unloads an idle model after
 600 seconds. Both listed models must be present in the generated configuration before starting:
@@ -105,7 +119,7 @@ putting secrets in a policy file: use llama-swap's `apiKeys` with environment ma
 authentication. The proxy defaults to no API key; upstream engines bind to loopback without one.
 Secure the deployment before exposing a non-loopback listener with `--listen`.
 
-## Limits
+### Example limitations
 
 - This example supports Unix (`linux-64`, `linux-aarch64`, `osx-arm64`) on the main channel only.
   Windows command parsing is not verified. The conda-forge gap is tracked in
