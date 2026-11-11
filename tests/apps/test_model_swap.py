@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import signal
 import socket
@@ -19,7 +20,14 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "model-swap"))
 
-from model_swap import DescriptorError, PolicyError, discover, load_policy, render
+from model_swap import (
+    DescriptorError,
+    InventoryError,
+    PolicyError,
+    discover,
+    load_policy,
+    render,
+)
 from model_swap.__main__ import _supervise, main
 
 _FAKE_SERVER = """\
@@ -66,7 +74,12 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(404, {"error": "not found"})
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        expected = os.environ.get("FAKE_REQUEST_MODEL", "id")
+        expected = args.model if expected == "weights" else name.removeprefix("model ")
+        if body.get("model") != expected:
+            self.respond(400, {"error": "incorrect model"})
+            return
         if self.path == "/v1/chat/completions":
             self.respond(200, {"choices": [{"message": {"role": "assistant", "content": name}}]})
         else:
@@ -107,13 +120,20 @@ def prefix(tmp_path):
                             "${PORT}",
                         ],
                         "protocol": "openai",
+                        "request_model": "${MODEL_ID}",
                         "endpoint": "/v1",
                     },
-                    "decision": {"protocol": "systemone/v1"},
+                    "decision": {
+                        "protocol": "systemone/v1",
+                        "binary": "server",
+                        "args": [],
+                        "endpoint": "/v1/systemone",
+                    },
                     "fixed": {
                         "binary": "server",
                         "args": [],
                         "protocol": "openai",
+                        "request_model": "${MODEL_ID}",
                         "endpoint": "/v1",
                         "extra_args": False,
                     },
@@ -445,6 +465,106 @@ def test_render_order_and_policy(prefix, tmp_path):
     assert entry["cmd"].index("--ctx-size") < entry["cmd"].index("--threads")
 
 
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("flag", ["--served-model-name", "--alias", "-a"])
+@pytest.mark.parametrize("equals", [False, True], ids=["split", "equals"])
+@pytest.mark.parametrize("operation", [discover, render], ids=["models", "config"])
+def test_pointer_request_model_override_rejected(prefix, flag, equals, operation):
+    args = [f"{flag}=custom"] if equals else [flag, "custom"]
+    inventory(prefix, [model(engine_args=["--ctx-size", "1024", *args])])
+    with pytest.raises(InventoryError, match="request model name") as exc:
+        operation(prefix)
+    assert f"({flag})" in str(exc.value)
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("command", ["models", "config", "up"])
+@pytest.mark.parametrize("equals", [False, True], ids=["split", "equals"])
+def test_cli_rejects_pointer_alias_before_launch(
+    prefix, monkeypatch, capsys, command, equals
+):
+    args = ["-a=custom"] if equals else ["-a", "custom"]
+    inventory(prefix, [model(engine_args=args)])
+    launches = []
+    monkeypatch.setattr(
+        "model_swap.__main__._supervise", lambda argv: launches.append(argv)
+    )
+    monkeypatch.setattr(sys, "argv", ["model-swap", "--prefix", str(prefix), command])
+    assert main() == 1
+    captured = capsys.readouterr()
+    assert (
+        "pointer engine_args must not override the request model name (-a)"
+        in captured.err
+    )
+    assert captured.out == ""
+    assert launches == []
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("equals", [False, True], ids=["split", "equals"])
+def test_installed_pointer_alias_is_rejected_by_model_swap(prefix, monkeypatch, equals):
+    args = ["-a=custom"] if equals else ["-a", "custom"]
+    model_dir = prefix / "share" / "conda-model" / "a"
+    model_dir.mkdir()
+    weights = model_dir / "a.gguf"
+    weights.write_bytes(b"weights")
+    revision = "a" * 40
+    pointer = {
+        "schema_version": 2,
+        "model_id": "a",
+        "format": "gguf",
+        "quant": "q4",
+        "engine": "test-engine",
+        "task": "text",
+        "license": "MIT",
+        "source_revision": revision,
+        "weights_subpath": weights.name,
+        "engine_args": args,
+        "files": [
+            {
+                "filename": weights.name,
+                "source_url": f"https://example.invalid/{revision}/a.gguf",
+                "source_sha256": hashlib.sha256(b"weights").hexdigest(),
+                "size_bytes": len(b"weights"),
+            }
+        ],
+    }
+    (model_dir / "conda-model.json").write_text(json.dumps(pointer))
+    engine_path = descriptor(prefix)
+    data = json.loads(engine_path.read_text())
+    data["serve"] = {"text": data["serve"]["text"]}
+    engine_path.write_text(json.dumps(data))
+    cm = prefix / "bin" / "cm"
+    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_runtime.cli "$@"\n')
+    monkeypatch.setenv("FAKE_CM_PYTHON", sys.executable)
+    runtime = Path(__file__).resolve().parents[2] / "runtime"
+    monkeypatch.setenv("PYTHONPATH", str(runtime))
+    result = subprocess.run(
+        [str(cm), "list", "--json"],
+        env={**os.environ, "CONDA_MODEL_PREFIX": str(prefix)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(result.stdout)["models"][0]["engine_args"] == args
+    with pytest.raises(InventoryError, match=r"request model name \(-a\)"):
+        render(prefix)
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("flag", ["--served-model-name", "--alias", "-a"])
+@pytest.mark.parametrize("equals", [False, True], ids=["split", "equals"])
+def test_policy_request_model_override_preserved(prefix, tmp_path, flag, equals):
+    args = [f"{flag}=custom"] if equals else [flag, "custom"]
+    inventory(prefix, [model()])
+    path = tmp_path / "policy.yaml"
+    path.write_text(yaml.safe_dump({"models": {"a": {"engine_args": args}}}))
+    policy = load_policy(path)
+    assert [item["model_id"] for item in discover(prefix, policy)["served"]] == ["a"]
+    cmd = shlex.split(render(prefix, policy)["models"]["a"]["cmd"])
+    assert cmd[-2 - len(args) :] == ["--ctx-size", "1024", *args]
+
+
 @pytest.mark.parametrize(
     "data",
     [
@@ -467,6 +587,73 @@ def test_duplicate_policy_keys_rejected(tmp_path):
     path.write_text("ttl: 1\nttl: 2\n")
     with pytest.raises(PolicyError):
         load_policy(path)
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("runtime", "\x00"),
+        ("module", "bad-module"),
+        ("run", {"decision": "python"}),
+        ("run", {"unknown": "python"}),
+        ("chat", {"decision": "python"}),
+        ("binary", "../server"),
+        ("args", ["${BAD}"]),
+        ("args", ["${PORT"]),
+        ("protocol", "\x00"),
+        ("endpoint", "/\x00"),
+        ("auth", {"env": "bad-name"}),
+        ("auth", {"flag": "x", "env": "X"}),
+        ("extra_args", 1),
+        ("request_model", ""),
+        ("request_model", "${PORT}"),
+        ("request_model", "prefix${WEIGHTS}"),
+        ("request_model", "\ud800"),
+    ],
+)
+def test_invalid_known_descriptor_fields(prefix, field, value):
+    inventory(prefix, [model()])
+    path = descriptor(prefix)
+    data = json.loads(path.read_text())
+    target = (
+        data
+        if field in {"runtime", "module", "run", "chat"}
+        else data["serve"]["decision"]
+    )
+    target[field] = value
+    path.write_text(json.dumps(data))
+    with pytest.raises(DescriptorError):
+        discover(prefix)
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+@pytest.mark.parametrize("request_model", ["${MODEL_ID}", "${WEIGHTS}", "upstream"])
+def test_request_model_render(prefix, request_model):
+    inventory(prefix, [model()])
+    path = descriptor(prefix)
+    data = json.loads(path.read_text())
+    data["serve"]["text"]["request_model"] = request_model
+    data["future"] = True
+    data["serve"]["text"]["future"] = True
+    path.write_text(json.dumps(data))
+    entry = render(prefix)["models"]["a"]
+    expected = {"${MODEL_ID}": None, "${WEIGHTS}": "/weights/a file"}.get(
+        request_model, request_model
+    )
+    assert entry.get("useModelName") == expected
+
+
+@pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
+def test_missing_request_model_is_skipped(prefix):
+    inventory(prefix, [model()])
+    path = descriptor(prefix)
+    data = json.loads(path.read_text())
+    del data["serve"]["text"]["request_model"]
+    path.write_text(json.dumps(data))
+    result = discover(prefix)
+    assert not result["served"]
+    assert "request_model" in result["skipped"][0]["reason"]
 
 
 @pytest.mark.posix(reason="the cm fixture is a POSIX shell script")
@@ -660,7 +847,13 @@ def swap_process(prefix, tmp_path, monkeypatch):
     )
 
     @contextmanager
-    def start():
+    def start(request_model="${MODEL_ID}"):
+        data = json.loads(descriptor(prefix).read_text())
+        data["serve"]["text"]["request_model"] = request_model
+        descriptor(prefix).write_text(json.dumps(data))
+        monkeypatch.setenv(
+            "FAKE_REQUEST_MODEL", "weights" if request_model == "${WEIGHTS}" else "id"
+        )
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -805,8 +998,11 @@ def test_supervisor_stops_nonresponsive_process_and_removes_config(
 @pytest.mark.parametrize(
     "stop_signal", [signal.SIGTERM, signal.SIGINT], ids=["term", "interrupt"]
 )
-def test_real_llama_swap_swaps_and_stops(swap_process, stop_signal):
-    with swap_process() as (process, url, record, tmp_path):
+@pytest.mark.parametrize(
+    "request_model", ["${MODEL_ID}", "${WEIGHTS}"], ids=["passthrough", "rewrite"]
+)
+def test_real_llama_swap_swaps_and_stops(swap_process, stop_signal, request_model):
+    with swap_process(request_model) as (process, url, record, tmp_path):
         assert _wait_for_proxy(process, url)["running"] == []
         configs = list(tmp_path.glob("model-swap-*/config.yaml"))
         assert len(configs) == 1

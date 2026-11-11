@@ -47,16 +47,21 @@ def _component(value: object) -> bool:
     )
 
 
-def _args(value: object, error: type[AppError]) -> list[str]:
+def _args(value: object, error: type[AppError], *, pointer: bool = False) -> list[str]:
     if not isinstance(value, list) or any(
         not isinstance(arg, str) or not arg or "\x00" in arg or "${" in arg
         for arg in value
     ):
         raise error("engine_args must be a list of non-empty literal strings")
     for arg in value:
-        if arg.split("=", 1)[0] in _FORBIDDEN:
+        flag = arg.split("=", 1)[0]
+        if flag in _FORBIDDEN:
             raise error(
                 "engine_args must not set binding, authentication, TLS, or model selection"
+            )
+        if pointer and flag in {"--served-model-name", "--alias", "-a"}:
+            raise error(
+                f"pointer engine_args must not override the request model name ({flag})"
             )
     return value
 
@@ -134,6 +139,14 @@ def _binary(prefix: Path, binary: str) -> str:
     raise DescriptorError(f"engine executable {binary} not found in prefix")
 
 
+def _text(value: object, *, empty: bool = False) -> bool:
+    return (
+        isinstance(value, str)
+        and (empty or bool(value.strip()))
+        and not any(ord(char) == 0 or 0xD800 <= ord(char) <= 0xDFFF for char in value)
+    )
+
+
 def _descriptor(prefix: Path, engine: str) -> dict:
     if not _component(engine):
         raise DescriptorError("invalid engine name")
@@ -163,6 +176,74 @@ def _descriptor(prefix: Path, engine: str) -> dict:
         or not isinstance(descriptor.get("serve"), dict)
     ):
         raise DescriptorError(f"invalid engine descriptor for {engine}")
+    if not _text(descriptor.get("runtime")):
+        raise DescriptorError(f"invalid engine runtime for {engine}")
+    module = descriptor.get("module")
+    if "module" in descriptor and (
+        not isinstance(module, str)
+        or not re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*", module
+        )
+    ):
+        raise DescriptorError(f"invalid engine module for {engine}")
+    modes = {
+        "run": {
+            "text-generation": {"python", "llama-cli", "mlx-generate", "vllm-generate"},
+            "decision": {"python", "systemone-server"},
+            "text-to-image": {"python"},
+            "speech-to-text": {"whisper-cli"},
+            "image-text-to-text": {"llama-mtmd"},
+        },
+        "chat": {"text-generation": {"llama-cli", "mlx-chat"}},
+    }
+    for field, allowed in modes.items():
+        if field in descriptor:
+            value = descriptor[field]
+            if not isinstance(value, dict) or any(
+                not isinstance(mode, str)
+                or mode not in allowed.get(task, set())
+                or (mode == "python" and module is None)
+                for task, mode in value.items()
+            ):
+                raise DescriptorError(f"invalid engine {field} for {engine}")
+    for task, entry in descriptor["serve"].items():
+        if not _text(task) or not isinstance(entry, dict):
+            raise DescriptorError(f"invalid serve entry for {engine}")
+        if (
+            not isinstance(entry.get("binary"), str)
+            or not entry["binary"].strip()
+            or (entry["binary"] != "${PYTHON}" and not _component(entry["binary"]))
+            or not isinstance(entry.get("args"), list)
+            or any(
+                not _text(arg, empty=True)
+                or "${" in re.sub(r"\$\{(?:PYTHON|PREFIX|WEIGHTS|HOST|PORT)\}", "", arg)
+                for arg in entry["args"]
+            )
+        ):
+            raise DescriptorError(f"invalid serve entry for {engine}")
+        if (
+            not _text(entry.get("protocol"))
+            or not _text(entry.get("endpoint"))
+            or not entry["endpoint"].startswith("/")
+        ):
+            raise DescriptorError(f"invalid serve entry for {engine}")
+        if "extra_args" in entry and type(entry["extra_args"]) is not bool:
+            raise DescriptorError(f"invalid serve entry for {engine}")
+        if "auth" in entry:
+            auth = entry["auth"]
+            if not isinstance(auth, dict) or ("flag" in auth) == ("env" in auth):
+                raise DescriptorError(f"invalid authentication for {engine}")
+            key = "flag" if "flag" in auth else "env"
+            if not _text(auth[key]) or (
+                key == "env" and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", auth[key])
+            ):
+                raise DescriptorError(f"invalid authentication for {engine}")
+        if "request_model" in entry:
+            value = entry["request_model"]
+            if not _text(value) or (
+                "${" in value and value not in {"${WEIGHTS}", "${MODEL_ID}"}
+            ):
+                raise DescriptorError(f"invalid request_model for {engine}")
     return descriptor
 
 
@@ -222,6 +303,8 @@ def discover(prefix: str | Path, policy: dict | None = None) -> dict:
             raise DescriptorError(f"invalid serve entry for {name}")
         elif entry["protocol"] != "openai":
             reason = f"unsupported protocol: {entry['protocol']}"
+        elif "request_model" not in entry:
+            reason = f"engine does not declare request_model; upgrade {model['engine']}"
         elif not model["weights_present"]:
             reason = f"weights absent; run cm fetch {name}"
         elif entry.get("extra_args", True) is False and override.get("engine_args"):
@@ -286,9 +369,11 @@ def build_entry(
     argv = [
         executable,
         *(substitute(arg) for arg in args),
-        *_args(model.get("engine_args", []), InventoryError),
+        *_args(model.get("engine_args", []), InventoryError, pointer=True),
         *_args(overrides.get("engine_args", []), PolicyError),
     ]
+    if any("\n" in arg or "\r" in arg for arg in argv):
+        raise DescriptorError("launch arguments cannot contain newlines")
     if any("${" in arg for arg in [executable, model["weights_path"], str(prefix)]):
         raise DescriptorError("paths must not contain llama-swap macros")
     result = {
@@ -296,6 +381,26 @@ def build_entry(
         "proxy": "http://127.0.0.1:${PORT}",
         "checkEndpoint": endpoint.rstrip("/") + "/models",
     }
+    request_model = descriptor_entry.get("request_model")
+    if (
+        not isinstance(request_model, str)
+        or not request_model.strip()
+        or "\x00" in request_model
+        or (
+            "${" in request_model and request_model not in {"${WEIGHTS}", "${MODEL_ID}"}
+        )
+    ):
+        raise DescriptorError("invalid request_model")
+    resolved_model = {
+        "${WEIGHTS}": model["weights_path"],
+        "${MODEL_ID}": model["model_id"],
+    }.get(request_model, request_model)
+    if any(c in resolved_model for c in "\r\n\x00") or "${" in resolved_model:
+        raise DescriptorError(
+            "request model cannot contain llama-swap macros or newlines"
+        )
+    if resolved_model != model["model_id"]:
+        result["useModelName"] = resolved_model
     if "ttl" in overrides:
         result["ttl"] = _ttl(overrides["ttl"])
     return result
