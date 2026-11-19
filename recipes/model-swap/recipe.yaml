@@ -1,0 +1,38 @@
+schema_version: 1
+package:
+  name: model-swap
+  version: 0.1.0
+source:
+  path: ../../apps/model-swap
+build:
+  number: 1
+  string: py_1
+  noarch: python
+  skip: win or ecosystem == "forge"
+  script: python -m pip install . --no-deps --no-build-isolation -vv
+  python:
+    entry_points:
+    - model-swap = model_swap.__main__:main
+requirements:
+  host:
+  - python >=3.10
+  - pip
+  - setuptools >=61
+  run:
+  - python >=3.10
+  - pyyaml
+  - llama-swap ==262
+  - conda-model-runtime ==0.1.0 py_15
+  - __unix
+tests:
+- script:
+  - python -m pip check
+  - model-swap --help
+  - model-swap models --json
+  - python -c "import json, subprocess; assert json.loads(subprocess.check_output(['model-swap', 'models', '--json']))['served'] == []"
+  requirements:
+    run:
+    - pip
+about:
+  summary: Serve installed models through llama-swap
+  repository: https://github.com/modelconda/examples

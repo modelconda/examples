@@ -85,6 +85,17 @@ def test_report_writer_preserves_engine_failure_without_activation(
         ],
     }
     (model_dir / "conda-model.json").write_text(json.dumps(pointer), encoding="utf-8")
+    descriptor_dir = prefix / "share" / "conda-model" / "engines" / "llamacpp-engine"
+    descriptor_dir.mkdir(parents=True)
+    descriptor = (
+        Path(__file__).resolve().parents[2]
+        / "recipes"
+        / "llamacpp-engine"
+        / "conda-model-engine.json"
+    )
+    (descriptor_dir / descriptor.name).write_text(
+        descriptor.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     monkeypatch.setenv("CONDA_PREFIX", str(tmp_path / "unrelated-environment"))
     monkeypatch.delenv("CONDA_MODEL_PREFIX", raising=False)
     monkeypatch.setattr(sys, "argv", [str(command_dir / "report-writer")])
