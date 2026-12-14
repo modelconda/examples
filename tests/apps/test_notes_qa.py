@@ -106,6 +106,24 @@ def app(embedding_server: tuple[ModuleType, Any]) -> ModuleType:
     return embedding_server[0]
 
 
+@pytest.mark.parametrize(
+    "index,chunks", [(True, None), (False, "[]"), (True, "[]"), (True, "[")]
+)
+def test_incomplete_store_refuses_to_load(app, tmp_path, monkeypatch, index, chunks):
+    from types import SimpleNamespace
+
+    assert app._load_store(str(tmp_path)) == (None, [])
+    if index:
+        (tmp_path / "index.faiss").touch()
+    if chunks is not None:
+        (tmp_path / "chunks.json").write_text(chunks)
+    monkeypatch.setattr(
+        app.faiss, "read_index", lambda _: SimpleNamespace(ntotal=1), raising=False
+    )
+    with pytest.raises(app.NotesQaError, match="notes-qa index"):
+        app._load_store(str(tmp_path))
+
+
 def test_binary_file_with_text_extension_is_skipped(
     app: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
