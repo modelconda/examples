@@ -341,11 +341,19 @@ def _chunk(text: str) -> list[str]:
 def _load_store(store: str):
     idx_path = os.path.join(store, "index.faiss")
     meta_path = os.path.join(store, "chunks.json")
-    if not (os.path.isfile(idx_path) and os.path.isfile(meta_path)):
+    if not os.path.exists(idx_path) and not os.path.exists(meta_path):
         return None, []
-    index = faiss.read_index(idx_path)
-    with open(meta_path) as fh:
-        meta = json.load(fh)
+    rebuild = f"{MSG}: incomplete store at {store}. Move it aside and run `notes-qa index` again."
+    if not (os.path.isfile(idx_path) and os.path.isfile(meta_path)):
+        raise NotesQaError(rebuild)
+    try:
+        index = faiss.read_index(idx_path)
+        with open(meta_path) as fh:
+            meta = json.load(fh)
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise NotesQaError(f"{rebuild} ({exc})") from exc
+    if not isinstance(meta, list) or len(meta) != index.ntotal:
+        raise NotesQaError(rebuild)
     return index, meta
 
 
@@ -378,6 +386,7 @@ def cmd_index(argv: list[str]) -> int:
         _err(f"{MSG}: no text chunks found in the given inputs")
         return 1
 
+    index, meta = _load_store(store)
     weights = _ensure_weights(prefix, EMBED_MODEL_ID)
     if not weights or not os.path.isfile(weights):
         return 1
@@ -386,7 +395,6 @@ def cmd_index(argv: list[str]) -> int:
         _err(f"{MSG}: embedding {len(new_meta)} chunk(s) from {len(set(m['source'] for m in new_meta))} file(s)")
         vecs = srv.embed([m["text"] for m in new_meta])
 
-    index, meta = _load_store(store)
     if index is None:
         index = faiss.IndexFlatIP(vecs.shape[1])  # inner product on normalized vecs == cosine
     elif index.d != vecs.shape[1]:
