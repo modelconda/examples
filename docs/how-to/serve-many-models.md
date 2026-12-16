@@ -5,10 +5,10 @@ Choose a router based on the servers you want to run:
 - **llama-swap** starts and stops separate engine servers and routes requests between them. The
   `model-swap` reference implementation below generates its configuration from the installed
   inventory, model pointers and engine descriptors. Native llama-swap discovery is proposed in
-  [#80](https://github.com/modelconda/examples/issues/80).
+  conda-model-poc#80.
 - **llama.cpp router** routes compatible models through llama.cpp itself. A model-less
   `conda model serve` hand-off that discovers installed models and generates its router preset is
-  proposed, not implemented; see [#83](https://github.com/modelconda/examples/issues/83).
+  proposed, not implemented; see conda-model-poc#83.
   The example below does not configure or start the llama.cpp router.
 
 Both approaches leave residency and routing policy to the serving tool, not conda-model. The rest
@@ -121,7 +121,7 @@ Secure the deployment before exposing a non-loopback listener with `--listen`.
 
 - This example supports Unix (`linux-64`, `linux-aarch64`, `osx-arm64`) on the main channel only.
   Windows command parsing is not verified. The conda-forge gap is tracked in
-  [#79](https://github.com/modelconda/examples/issues/79).
+  conda-model-poc#79.
 - Only descriptor entries with `protocol: openai` are served. Decision and other protocols are
   skipped. The verified llama-swap 262 binary routes `/v1/systemone`, but rejects
   `capabilities.out: [decisions]`; that does not make decision serving part of this example.
