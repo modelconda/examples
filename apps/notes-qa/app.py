@@ -11,7 +11,7 @@ ONE solve that `conda install notes-qa` runs:
 
 SCOPE, on purpose: this is APPLICATION code, not runtime/plugin code. The conda-model runtime and
 plugin stay "one thing per engine" -- their `run`/`chat`/`serve` verbs each hand off a single model
-to a single native binary and reimplement nothing (see runtime/conda_model_runtime/dispatch.py). RAG
+to a single native binary and reimplement nothing (see runtime/conda_model_core/dispatch.py). RAG
 is a PIPELINE over two models plus an index, so its orchestration lives HERE, in the package that
 declares that pipeline as its dependency graph -- not in the shared runtime.
 
@@ -48,12 +48,12 @@ import urllib.request
 import faiss  # from pkgs/main (faiss-cpu); brings numpy with it
 import numpy as np
 
-# The runtime is in the same env (llamacpp-engine -> conda-model-runtime), so we import its fetch +
+# The runtime is in the same env (llamacpp-engine -> conda-model-core), so we import its fetch +
 # generation primitives directly rather than reimplementing them. This is the same "single-source the
-# mechanism" move the plugin makes (plugin/conda_model_plugin/fetch.py re-exports the runtime's).
-from conda_model_runtime import dispatch
-from conda_model_runtime.ensure import ensure_weights
-from conda_model_runtime.exceptions import (
+# mechanism" move the plugin makes (plugin/conda_model/fetch.py re-exports the runtime's).
+from conda_model_core import dispatch
+from conda_model_core.ensure import ensure_weights
+from conda_model_core.exceptions import (
     InvalidPromptError,
     ModelMaterializationError,
     PointerValidationError,

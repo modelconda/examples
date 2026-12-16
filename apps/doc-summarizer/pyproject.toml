@@ -7,7 +7,7 @@ name = "doc-summarizer"
 version = "2.1.0"
 description = "Minimal document summarizer backed by a conda-model package"
 requires-python = ">=3.10"
-dependencies = ["conda-model-runtime>=0.1.0"]
+dependencies = ["conda-model-core>=0.1.0"]
 
 [project.scripts]
 doc-summarizer = "doc_summarizer:main"

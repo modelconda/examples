@@ -42,7 +42,7 @@ pixi run --locked --environment package conda create -y \
 ```
 
 The recipe selects Qwen's GGUF Q4_K_M build explicitly. It brings in
-`conda-model-runtime`, `qwen2.5-0.5b`, `model-format`, `llamacpp-engine`, and
+`conda-model-core`, `qwen2.5-0.5b`, `model-format`, `llamacpp-engine`, and
 `llama.cpp`. You do not install or match the engine by hand.
 
 ```bash
