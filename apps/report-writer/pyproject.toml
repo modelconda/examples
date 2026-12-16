@@ -7,7 +7,7 @@ name = "report-writer"
 version = "1.0.0"
 description = "Write reports with a model installed as a conda dependency"
 requires-python = ">=3.10"
-dependencies = ["conda-model-runtime>=0.1.0"]
+dependencies = ["conda-model-core>=0.1.0"]
 
 [project.scripts]
 report-writer = "report_writer:main"

@@ -49,7 +49,7 @@ case "$1" in
     application)
         conda list --prefix "$prefix" --json | python -c '
 import json, sys
-names = {"doc-summarizer", "qwen2.5-0.5b", "llamacpp-engine", "llama.cpp", "conda-model-runtime"}
+names = {"doc-summarizer", "qwen2.5-0.5b", "llamacpp-engine", "llama.cpp", "conda-model-core"}
 records = [r for r in json.load(sys.stdin) if r["name"] in names]
 assert {r["name"] for r in records} == names
 for r in records:

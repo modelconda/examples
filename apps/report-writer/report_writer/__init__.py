@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-from conda_model_runtime import cli
+from conda_model_core import cli
 
 MODEL_ID = "gemma-2-27b"
 INSTRUCTION = (

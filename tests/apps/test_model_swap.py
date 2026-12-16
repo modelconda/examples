@@ -226,7 +226,7 @@ def test_inventory_size_check_does_not_verify_or_fetch(prefix, tmp_path, monkeyp
     engine_data["serve"] = {"text": engine_data["serve"]["text"]}
     engine_path.write_text(json.dumps(engine_data))
     cm = prefix / "bin" / "cm"
-    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_runtime.cli "$@"\n')
+    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_core.cli "$@"\n')
     monkeypatch.setenv("FAKE_CM_PYTHON", sys.executable)
     monkeypatch.setenv("CONDA_MODEL_PREFIX", str(prefix))
     runtime = Path(__file__).resolve().parents[2] / "runtime"
@@ -276,7 +276,7 @@ def conflicting_cm_prefixes(prefix, tmp_path, monkeypatch):
     other_engine.mkdir(parents=True)
     (other_engine / "conda-model-engine.json").write_text(json.dumps(engine_data))
     cm = prefix / "bin" / "cm"
-    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_runtime.cli "$@"\n')
+    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_core.cli "$@"\n')
     cache = tmp_path / "cache"
     runtime = Path(__file__).resolve().parents[2] / "runtime"
     monkeypatch.setenv("FAKE_CM_PYTHON", sys.executable)
@@ -325,7 +325,7 @@ def test_fetch_ignores_inherited_cm_prefix(
         (prefix / "share" / "conda-model" / "a" / "a.gguf").unlink()
         digest = hashlib.sha256(b"target!").hexdigest()
         cache.mkdir()
-        (cache / ".conda-model-cache-v1").write_text("owned by conda-model-runtime\n")
+        (cache / ".conda-model-cache-v1").write_text("owned by conda-model-core\n")
         (cache / f"{digest}.gguf").write_bytes(b"target!")
     proxy = prefix / "bin" / "llama-swap"
     proxy.write_text("#!/bin/sh\nexit 0\n")
@@ -535,7 +535,7 @@ def test_installed_pointer_alias_is_rejected_by_model_swap(prefix, monkeypatch, 
     data["serve"] = {"text": data["serve"]["text"]}
     engine_path.write_text(json.dumps(data))
     cm = prefix / "bin" / "cm"
-    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_runtime.cli "$@"\n')
+    cm.write_text('#!/bin/sh\nexec "$FAKE_CM_PYTHON" -m conda_model_core.cli "$@"\n')
     monkeypatch.setenv("FAKE_CM_PYTHON", sys.executable)
     runtime = Path(__file__).resolve().parents[2] / "runtime"
     monkeypatch.setenv("PYTHONPATH", str(runtime))

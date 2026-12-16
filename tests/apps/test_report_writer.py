@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import report_writer
-from conda_model_runtime import dispatch
+from conda_model_core import dispatch
 
 if TYPE_CHECKING:
     from typing import Any
