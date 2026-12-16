@@ -1,7 +1,7 @@
 # Your first application
 
 Install `doc-summarizer` with its model and run it on synthetic text. The
-application uses the manager-neutral runtime and runs without the optional
+application uses the manager-neutral `conda-model-core` and runs without the optional
 `conda model` plugin.
 
 In the [model tutorial](first-model.md), you select the model through the plugin.
