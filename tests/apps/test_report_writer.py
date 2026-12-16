@@ -88,8 +88,8 @@ def test_report_writer_preserves_engine_failure_without_activation(
     descriptor_dir = prefix / "share" / "conda-model" / "engines" / "llamacpp-engine"
     descriptor_dir.mkdir(parents=True)
     descriptor = (
-        Path(__file__).resolve().parents[2]
-        / "recipes"
+        Path(__file__).resolve().parent
+        / "fixtures"
         / "llamacpp-engine"
         / "conda-model-engine.json"
     )
