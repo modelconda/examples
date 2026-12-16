@@ -1,33 +1,7 @@
 name: Standalone application with model weights
 
+# Builds the channel from modelconda/recipes, so it waits for the published channel.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/standalone-build.yml"
-      - ".github/workflows/standalone-offline.yml"
-      - "apps/doc-summarizer/**"
-      - "recipes/**"
-      - "runtime/**"
-      - "scripts/build_recipes.py"
-      - "scripts/test_recipes.py"
-      - "scripts/test_standalone.py"
-      - "standalone/doc-summarizer-offline/**"
-      - "pyproject.toml"
-      - "pixi.lock"
-  pull_request:
-    paths:
-      - ".github/workflows/standalone-build.yml"
-      - ".github/workflows/standalone-offline.yml"
-      - "apps/doc-summarizer/**"
-      - "recipes/**"
-      - "runtime/**"
-      - "scripts/build_recipes.py"
-      - "scripts/test_recipes.py"
-      - "scripts/test_standalone.py"
-      - "standalone/doc-summarizer-offline/**"
-      - "pyproject.toml"
-      - "pixi.lock"
   workflow_dispatch:
 
 permissions:

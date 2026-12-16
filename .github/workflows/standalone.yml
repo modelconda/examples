@@ -1,31 +1,7 @@
 name: Standalone application
 
+# Builds the channel from modelconda/recipes, so it waits for the published channel.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/standalone.yml"
-      - ".github/workflows/standalone-build.yml"
-      - "apps/doc-summarizer/**"
-      - "recipes/**"
-      - "runtime/**"
-      - "scripts/build_recipes.py"
-      - "scripts/test_standalone.py"
-      - "standalone/doc-summarizer/**"
-      - "pyproject.toml"
-      - "pixi.lock"
-  pull_request:
-    paths:
-      - ".github/workflows/standalone.yml"
-      - ".github/workflows/standalone-build.yml"
-      - "apps/doc-summarizer/**"
-      - "recipes/**"
-      - "runtime/**"
-      - "scripts/build_recipes.py"
-      - "scripts/test_standalone.py"
-      - "standalone/doc-summarizer/**"
-      - "pyproject.toml"
-      - "pixi.lock"
   workflow_dispatch:
 
 permissions:
