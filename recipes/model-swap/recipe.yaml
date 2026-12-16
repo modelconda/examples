@@ -5,8 +5,8 @@ package:
 source:
   path: ../../apps/model-swap
 build:
-  number: 4
-  string: py_4
+  number: 5
+  string: py_5
   noarch: python
   skip: win or ecosystem == "forge"
   script: python -m pip install . --no-deps --no-build-isolation -vv
@@ -22,7 +22,7 @@ requirements:
   - python >=3.10
   - pyyaml
   - llama-swap ==262
-  - conda-model-core ==0.1.0 py_18
+  - conda-model-core >=0.2,<0.3
   - __unix
 tests:
 - script:
