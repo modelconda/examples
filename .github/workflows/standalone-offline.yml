@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    uses: ./.github/workflows/standalone-build.yml
+    uses: $/.github/workflows/standalone-build.yml
     with:
       include-model-weights: true
       job-name: doc-summarizer with packaged GGUF (osx-arm64)
