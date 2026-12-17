@@ -1,5 +1,3 @@
-:orphan:
-
 # Serve many models
 
 Choose a router based on the servers you want to run:
@@ -23,7 +21,7 @@ serve. It generates a llama-swap configuration; llama-swap starts and stops the 
 
 ### Install and inspect
 
-Build the main channel as described in the [first-model tutorial](../tutorials/first-model.md), then
+Build the main channel as described in the [first-model tutorial](https://modelconda.org/tutorials/first-model/), then
 create an environment from that channel and `defaults`:
 
 ```bash

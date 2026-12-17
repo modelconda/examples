@@ -33,11 +33,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11 # v0.9.6
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
           environments: package
           global-environments: |
@@ -97,7 +97,7 @@ jobs:
 
       - name: Build with conda-ship 0.9.1
         id: ship
-        uses: conda-incubator/conda-ship@71788f3451524a4859ddc6435067cb176919832c # 0.9.1
+        uses: conda-incubator/conda-ship@cd2426f7226eccd5535b188f4dbb571f989185ab # 0.11.1
         with:
           conda-ship-version: "0.9.1"
           root: ${{ inputs.manifest-root }}
@@ -153,7 +153,7 @@ jobs:
           echo "path=${archive}" >> "$GITHUB_OUTPUT"
 
       - name: Upload the conda-ship output
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.ship.outputs.asset-name }}
           path: ${{ steps.archive.outputs.path }}

@@ -33,6 +33,7 @@ Usage:
 
 The store lives at $NOTES_QA_STORE (default ./.notes-qa): `index.faiss` + `chunks.json`.
 """
+
 from __future__ import annotations
 
 import glob
@@ -59,18 +60,24 @@ from conda_model_core.exceptions import (
     PointerValidationError,
 )
 
-EMBED_MODEL_ID = "bge-small-en"     # retrieval model_id (see build_channel.build_model_pkg)
-CHAT_MODEL_ID = "qwen2.5-0.5b"      # generation model_id
-CHUNK_CHARS = 800                   # ~paragraph-sized windows; small models have small context
-CHUNK_OVERLAP = 120                 # carry a little context across a hard split
-TOP_K = 4                           # chunks stuffed into the answer prompt
-SERVER_BOOT_TIMEOUT = 120           # seconds to wait for llama-server to load the embedding model
+EMBED_MODEL_ID = (
+    "bge-small-en"  # retrieval model_id (see build_channel.build_model_pkg)
+)
+CHAT_MODEL_ID = "qwen2.5-0.5b"  # generation model_id
+CHUNK_CHARS = 800  # ~paragraph-sized windows; small models have small context
+CHUNK_OVERLAP = 120  # carry a little context across a hard split
+TOP_K = 4  # chunks stuffed into the answer prompt
+SERVER_BOOT_TIMEOUT = (
+    120  # seconds to wait for llama-server to load the embedding model
+)
 MSG = "notes-qa"
 
 TEXT_EXTS = (".txt", ".md", ".markdown", ".rst", ".text")  # read as UTF-8 text
-PDF_EXTS = (".pdf",)                                        # extracted via pypdf (pkgs/main)
+PDF_EXTS = (".pdf",)  # extracted via pypdf (pkgs/main)
 SUPPORTED_EXTS = TEXT_EXTS + PDF_EXTS
-BINARY_SNIFF_BYTES = 8192           # a NUL in the first 8 KiB marks a "text" file as binary (git's rule)
+BINARY_SNIFF_BYTES = (
+    8192  # a NUL in the first 8 KiB marks a "text" file as binary (git's rule)
+)
 
 # C0 control characters other than tab, newline, and carriage return. They carry no meaning for
 # retrieval, and a NUL cannot be passed to llama.cpp on its argv.
@@ -131,7 +138,9 @@ def _ensure_weights(prefix: str, model_id: str) -> str:
     ptr = _pointer_path(prefix, model_id)
     if not os.path.isfile(ptr):
         _err(f"{MSG}: no pointer for {model_id} at {ptr}")
-        _err(f"  is {model_id} installed? `conda install notes-qa` pulls it as a dependency.")
+        _err(
+            f"  is {model_id} installed? `conda install notes-qa` pulls it as a dependency."
+        )
         return ""
     try:
         return ensure_weights(ptr, prefix)
@@ -142,6 +151,7 @@ def _ensure_weights(prefix: str, model_id: str) -> str:
 
 # --------------------------------------------------------------------------------------------------
 # Embedding via a TRANSIENT llama-server (--embeddings). Owned start-to-kill within one invocation.
+
 
 def _free_port() -> int:
     """Grab a free loopback port. Small TOCTOU window (we close before llama-server binds), acceptable
@@ -170,15 +180,27 @@ class _EmbeddingServer:
                 f"{MSG}: llama-server not found at {server}\n"
                 "  the engine (llamacpp-engine -> llama.cpp) is not installed in this environment."
             )
-        argv = [server, "-m", self.weights, "--embeddings",
-                "--host", "127.0.0.1", "--port", str(self.port)]
-        _err(f"{MSG}: starting embedding server on {self.base} (llama-server --embeddings)")
+        argv = [
+            server,
+            "-m",
+            self.weights,
+            "--embeddings",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(self.port),
+        ]
+        _err(
+            f"{MSG}: starting embedding server on {self.base} (llama-server --embeddings)"
+        )
         # Inherit stderr so llama.cpp's own load logs pass through untouched (native-engine output is
         # not ours to reformat); its stdout is just request logging, which we drop.
         try:
             self.proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL)
         except OSError as exc:
-            raise EmbeddingServerError(f"{MSG}: could not start llama-server: {exc}") from exc
+            raise EmbeddingServerError(
+                f"{MSG}: could not start llama-server: {exc}"
+            ) from exc
         healthy = False
         try:
             self._wait_healthy()
@@ -213,14 +235,18 @@ class _EmbeddingServer:
         (so a flat inner-product index computes cosine similarity)."""
         payload = json.dumps({"input": texts, "model": EMBED_MODEL_ID}).encode()
         req = urllib.request.Request(
-            f"{self.base}/v1/embeddings", data=payload,
-            headers={"Content-Type": "application/json"}, method="POST",
+            f"{self.base}/v1/embeddings",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
         )
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 body = json.load(resp)
         except (urllib.error.URLError, OSError) as exc:  # HTTPError is a URLError
-            raise EmbeddingServerError(f"{MSG}: embeddings request failed: {exc}") from exc
+            raise EmbeddingServerError(
+                f"{MSG}: embeddings request failed: {exc}"
+            ) from exc
         except json.JSONDecodeError as exc:
             raise EmbeddingServerError(
                 f"{MSG}: embedding server returned invalid JSON ({exc.msg})"
@@ -257,6 +283,7 @@ class _EmbeddingServer:
 # --------------------------------------------------------------------------------------------------
 # Chunking + store I/O
 
+
 def _iter_input_files(paths: list[str]):
     """Expand each arg into indexable files (text/markdown + PDF).
 
@@ -272,7 +299,9 @@ def _iter_input_files(paths: list[str]):
             if p.lower().endswith(SUPPORTED_EXTS):
                 yield p
             else:
-                _err(f"{MSG}: skipping {p} (unsupported type; index {', '.join(SUPPORTED_EXTS)})")
+                _err(
+                    f"{MSG}: skipping {p} (unsupported type; index {', '.join(SUPPORTED_EXTS)})"
+                )
         else:
             _err(f"{MSG}: skipping {p} (not a file or directory)")
 
@@ -288,16 +317,22 @@ def _read_pdf(path: str) -> str:
         from pypdf import PdfReader
         from pypdf.errors import DependencyError, PyPdfError
     except ImportError:
-        _err(f"{MSG}: cannot read {path}: pypdf is not installed "
-             f"(it is a dependency of notes-qa; reinstall the package).")
+        _err(
+            f"{MSG}: cannot read {path}: pypdf is not installed "
+            f"(it is a dependency of notes-qa; reinstall the package)."
+        )
         return ""
     try:
         reader = PdfReader(path)
         return "\n\n".join((page.extract_text() or "") for page in reader.pages)
-    except PyPdfError as exc:  # malformed, truncated, or encrypted (FileNotDecryptedError) PDFs
+    except (
+        PyPdfError
+    ) as exc:  # malformed, truncated, or encrypted (FileNotDecryptedError) PDFs
         _err(f"{MSG}: could not extract text from {path} ({type(exc).__name__}: {exc})")
         return ""
-    except DependencyError as exc:  # e.g. an AES-encrypted PDF needs the optional cryptography lib
+    except (
+        DependencyError
+    ) as exc:  # e.g. an AES-encrypted PDF needs the optional cryptography lib
         _err(f"{MSG}: could not decrypt {path} ({exc})")
         return ""
     except OSError as exc:
@@ -335,7 +370,7 @@ def _chunk(text: str) -> list[str]:
     if not text:
         return []
     step = max(1, CHUNK_CHARS - CHUNK_OVERLAP)
-    return [text[i:i + CHUNK_CHARS] for i in range(0, len(text), step)]
+    return [text[i : i + CHUNK_CHARS] for i in range(0, len(text), step)]
 
 
 def _load_store(store: str):
@@ -367,9 +402,10 @@ def _save_store(store: str, index, meta: list[dict]) -> None:
 # --------------------------------------------------------------------------------------------------
 # Commands
 
+
 def cmd_index(argv: list[str]) -> int:
     if not argv:
-        _err('usage: notes-qa index <file-or-dir> [<file-or-dir> ...]')
+        _err("usage: notes-qa index <file-or-dir> [<file-or-dir> ...]")
         return 2
     prefix = _self_prefix()
     store = _store_dir()
@@ -377,7 +413,9 @@ def cmd_index(argv: list[str]) -> int:
     # Gather + chunk first, so we boot the embedding server only if there is real work to do.
     new_meta: list[dict] = []
     for path in _iter_input_files(argv):
-        content = _read_document(path)  # PDF -> pypdf; text -> UTF-8. None on unreadable (reported).
+        content = _read_document(
+            path
+        )  # PDF -> pypdf; text -> UTF-8. None on unreadable (reported).
         if content is None:
             continue
         for chunk in _chunk(content):
@@ -392,19 +430,27 @@ def cmd_index(argv: list[str]) -> int:
         return 1
 
     with _EmbeddingServer(prefix, weights) as srv:
-        _err(f"{MSG}: embedding {len(new_meta)} chunk(s) from {len(set(m['source'] for m in new_meta))} file(s)")
+        _err(
+            f"{MSG}: embedding {len(new_meta)} chunk(s) from {len(set(m['source'] for m in new_meta))} file(s)"
+        )
         vecs = srv.embed([m["text"] for m in new_meta])
 
     if index is None:
-        index = faiss.IndexFlatIP(vecs.shape[1])  # inner product on normalized vecs == cosine
+        index = faiss.IndexFlatIP(
+            vecs.shape[1]
+        )  # inner product on normalized vecs == cosine
     elif index.d != vecs.shape[1]:
-        _err(f"{MSG}: existing store has dim {index.d} but new vectors are {vecs.shape[1]} -- "
-             f"delete {store} to rebuild")
+        _err(
+            f"{MSG}: existing store has dim {index.d} but new vectors are {vecs.shape[1]} -- "
+            f"delete {store} to rebuild"
+        )
         return 1
     index.add(vecs)
     meta.extend(new_meta)
     _save_store(store, index, meta)
-    print(f"{MSG}: indexed {len(new_meta)} chunk(s); store now holds {index.ntotal} (at {store})")
+    print(
+        f"{MSG}: indexed {len(new_meta)} chunk(s); store now holds {index.ntotal} (at {store})"
+    )
     return 0
 
 
@@ -451,7 +497,9 @@ def cmd_ask(argv: list[str]) -> int:
         return 1
 
     srcs = sorted(set(h["source"] for h in hits))
-    _err(f"{MSG}: retrieved {len(hits)} chunk(s) from {len(srcs)} file(s); generating with {CHAT_MODEL_ID}")
+    _err(
+        f"{MSG}: retrieved {len(hits)} chunk(s) from {len(srcs)} file(s); generating with {CHAT_MODEL_ID}"
+    )
     # Delegate generation to llama.cpp's own binary via the shared runtime -- no reimplemented inference.
     try:
         return dispatch._run_llamacpp(prefix, chat_weights, prompt)
@@ -464,7 +512,9 @@ def cmd_status(argv: list[str]) -> int:
     store = _store_dir()
     index, meta = _load_store(store)
     if index is None:
-        print(f"{MSG}: no store at {store} (run `notes-qa index <files>` to create one)")
+        print(
+            f"{MSG}: no store at {store} (run `notes-qa index <files>` to create one)"
+        )
         return 0
     srcs = sorted(set(m["source"] for m in meta))
     print(f"{MSG}: store at {store}")

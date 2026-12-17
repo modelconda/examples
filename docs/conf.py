@@ -1,8 +1,8 @@
-"""Documentation for the checked-in model packaging proof of concept."""
+"""Documentation for examples."""
 
 from pathlib import Path
 
-project = html_title = "conda-model"
+project = html_title = "examples"
 extensions = [
     "myst_parser",
     "sphinx_design",
@@ -35,7 +35,7 @@ myst_substitutions = {
         if (recordings / f"{name}.gif").is_file()
         else "The optional recording can be generated locally using the documentation guide."
     )
-    for name in ("application", "workspace")
+    for name in ("workspace",)
 }
 html_theme_options = {
     "accent_color": "green",
@@ -46,7 +46,7 @@ html_sidebars = {"**": ["sidebars/localtoc.html", "sidebars/edit-this-page.html"
 html_context = {
     "source_type": "github",
     "source_user": "modelconda",
-    "source_repo": "conda-model-poc",
+    "source_repo": "examples",
     "source_version": "main",
     "source_docs_path": "/docs/",
 }

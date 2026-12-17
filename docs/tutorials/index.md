@@ -1,11 +1,10 @@
 # Tutorials
 
-Build the local channel and run a model. Start with the plugin, then install an
-application that depends on the same model.
+Install an application that depends on a model. Run your first model with the plugin in the
+[first-model tutorial](https://modelconda.org/tutorials/first-model/) on modelconda.org first.
 
 ```{toctree}
 :maxdepth: 1
 
-first-model
 first-application
 ```
