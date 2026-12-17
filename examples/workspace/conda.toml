@@ -1,6 +1,6 @@
 [workspace]
 name = "model-application"
-channels = ["./channel", "https://repo.anaconda.com/pkgs/main"]
+channels = ["modelconda", "conda-forge"]
 platforms = ["osx-arm64"]
 
 [dependencies]

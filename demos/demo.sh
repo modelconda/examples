@@ -12,10 +12,6 @@ case "${1:-}" in
     *) printf 'usage: bash demos/demo.sh prepare|application|workspace|check\n' >&2; exit 2 ;;
 esac
 
-if [[ ! -f channel/noarch/repodata.json ]]; then
-    printf 'Build the local channel first: pixi run --locked -e package build-channel\n' >&2
-    exit 1
-fi
 if [[ "$1" != prepare ]] && {
     [[ ! -f "$prefix/conda-meta/history" ]] ||
     [[ ! -f "$model_prefix/conda-meta/history" ]] ||
@@ -35,13 +31,13 @@ case "$1" in
         conda workspace --help >/dev/null
         conda model --help >/dev/null
         conda create -y --prefix "$model_prefix" --solver libmamba --override-channels \
-            -c ./channel -c https://repo.anaconda.com/pkgs/main python=3.13
+            -c modelconda -c conda-forge python=3.13
         conda model install -y -p "$model_prefix" qwen2.5-0.5b --format gguf \
             --quant q4_k_m --solver libmamba --override-channels \
-            -c ./channel -c https://repo.anaconda.com/pkgs/main
+            -c modelconda -c conda-forge
         conda model fetch -p "$model_prefix" qwen2.5-0.5b
         conda create -y --prefix "$prefix" --solver libmamba --override-channels \
-            -c ./channel -c https://repo.anaconda.com/pkgs/main python=3.13 doc-summarizer
+            -c modelconda -c conda-forge python=3.13 doc-summarizer
         conda run --no-capture-output --prefix "$prefix" cm fetch qwen2.5-0.5b
         conda workspace --file "$manifest" install -e runtime -y
         conda task --file "$manifest" run -e runtime fetch

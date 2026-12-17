@@ -21,18 +21,15 @@ The released conda-workspaces wheel is installed from PyPI into that tooling hos
 because it is not available on pkgs/main. Its lockfile and activation dependencies
 come from pkgs/main. No PyPI packages are added to the model environment.
 
-Build `./channel` first as described in [the tutorial](../tutorials/first-application.md).
-Then inspect [the example manifest](https://github.com/modelconda/examples/blob/main/examples/workspace/conda.toml).
+Inspect [the example manifest](https://github.com/modelconda/examples/blob/main/examples/workspace/conda.toml).
 
 ```bash
 pixi run --locked --environment workspace conda workspace \
   --file "$PWD/examples/workspace/conda.toml" install -e runtime -y
 ```
 
-Run these commands from the repository root. In conda-workspaces 0.11.0, conda
-resolves relative channel paths from the invoking directory, not the manifest
-directory. `./channel` is therefore the repository's local channel. The example
-uses only that channel and pkgs/main for the application graph.
+Run these commands from the repository root. The example uses only the
+`modelconda` channel and conda-forge for the application graph.
 Use the absolute manifest path shown here: the released plugin can resolve task
 prefixes incorrectly when given a relative path containing directories.
 

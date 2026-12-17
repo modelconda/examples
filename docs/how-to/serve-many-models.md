@@ -21,8 +21,9 @@ serve. It generates a llama-swap configuration; llama-swap starts and stops the 
 
 ### Install and inspect
 
-Build the main channel as described in the [first-model tutorial](https://modelconda.org/tutorials/first-model/), then
-create an environment from that channel and `defaults`:
+`model-swap` is an example and isn't published to the `modelconda` channel. Its recipe needs
+`llama-swap` from `pkgs/main`, so build it from [`recipes/model-swap`](https://github.com/modelconda/examples/tree/main/recipes/model-swap)
+into `./channel` with rattler-build, then create an environment from that channel and `defaults`:
 
 ```bash
 conda create -n model-library --override-channels -c ./channel -c defaults \

@@ -16,28 +16,18 @@ Here, the application recipe selects it. The
 - Space for an environment and the **491 MB** Qwen GGUF weight file.
 
 Run commands from the repository root. Conda below runs from the isolated package
-environment, not your base environment. Accept the applicable Anaconda channel
-terms if conda requests them. Do not substitute a third-party runtime channel.
+environment, not your base environment. The packages come from the `modelconda`
+channel, which is built against conda-forge. Do not substitute a third-party runtime channel.
 On Windows use a Bash shell for the multi-line commands below.
 Linux ARM64 inference is covered by the project's native CI, but the checked-in
 Pixi build environment does not yet lock that platform.
-
-## Build the local channel
-
-```bash
-pixi run --locked --environment package build-channel
-```
-
-This builds `./channel` from the checked-in recipes. It does not install the
-application or fetch its model weight. The full recipe catalog can take time to
-build. Prepare it before a recording.
 
 ## Install the application
 
 ```bash
 pixi run --locked --environment package conda create -y \
   --prefix ./demos/.env/application --solver libmamba \
-  --override-channels -c ./channel -c https://repo.anaconda.com/pkgs/main \
+  --override-channels -c modelconda -c conda-forge \
   python=3.13 doc-summarizer
 ```
 
