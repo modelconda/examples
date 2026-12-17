@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "model-swap"
 version = "0.1.0"
 description = "Serve installed models through llama-swap"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["pyyaml"]
 
 [project.scripts]

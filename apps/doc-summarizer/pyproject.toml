@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "doc-summarizer"
 version = "2.1.0"
 description = "Minimal document summarizer backed by a conda-model package"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["conda-model-core>=0.2,<0.3"]
 
 [project.scripts]

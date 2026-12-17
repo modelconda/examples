@@ -812,7 +812,7 @@ def swap_process(prefix, tmp_path, monkeypatch):
     prefix = prefix.with_name("prefix with spaces and 'quote'")
     executable = Path(sys.prefix) / "bin" / "llama-swap"
     if not executable.is_file() or not os.access(executable, os.X_OK):
-        if os.environ.get("PIXI_ENVIRONMENT_NAME") in {"dev", "compat310", "compat314"}:
+        if os.environ.get("PIXI_ENVIRONMENT_NAME") in {"dev", "compat311", "compat314"}:
             pytest.fail("the development environment must provide llama-swap")
         pytest.skip("llama-swap is not installed")
     version = subprocess.run(
