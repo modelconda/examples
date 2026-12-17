@@ -23,8 +23,7 @@ pixi run --locked --environment dev check
 pixi run --locked --environment docs docs
 ```
 
-The tests stub the models and engines, so they run without weights. Until `conda-model-core` 0.2.0
-is released, the workspace installs it from the `modelconda/conda-model` repository.
+The tests stub the models and engines, so they run without weights. Until `conda-model-core` 0.2.0 is on a channel, the workspace installs it from its `v0.2.0` tag.
 
 The standalone workflows build the whole channel from `modelconda/recipes`. They need the published
 `modelconda` channel and stay off until it exists.
