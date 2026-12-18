@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    uses: $/.github/workflows/standalone-build.yml
+    uses: ./.github/workflows/standalone-build.yml
     with:
       job-name: doc-summarizer without bundled GGUF (osx-arm64)
       manifest-root: standalone/doc-summarizer
