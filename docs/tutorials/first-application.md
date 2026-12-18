@@ -18,9 +18,12 @@ how the dependencies connect.
 :::{tab-item} conda
 :sync: conda
 
-You need conda 25.5 or newer. If you don't have conda yet, install
-[Miniforge](https://conda-forge.org/download/). The application doesn't need the `conda model`
-plugin.
+You need conda 25.5 or newer with conda-forge as its channel. If you don't have conda yet,
+install [Miniforge](https://conda-forge.org/download/), which sets that up. If your conda uses the
+defaults channel instead, write `--override-channels -c modelconda -c conda-forge` where this page
+says `-c modelconda`.
+
+The application doesn't need the `conda model` plugin.
 :::
 
 :::{tab-item} pixi
@@ -42,8 +45,7 @@ application uses Qwen 2.5 0.5B, which downloads **491 MB** of weights on first u
 :sync: conda
 
 ```bash
-conda create -n summarize --override-channels -c modelconda -c conda-forge \
-  python=3.13 doc-summarizer
+conda create -n summarize -c modelconda doc-summarizer
 conda list -n summarize
 ```
 :::
