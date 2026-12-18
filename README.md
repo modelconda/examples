@@ -27,3 +27,21 @@ The tests stub the models and engines, so they run without weights. Until `conda
 
 The standalone workflows build the whole channel from `modelconda/recipes`. They need the published
 `modelconda` channel and stay off until it exists.
+
+## Record the terminal demos
+
+The first-application tutorial embeds `demos/recordings/application.gif`, and the workspaces guide
+embeds `demos/recordings/workspace.gif`. Both are recorded from the tapes in `demos/` on Apple
+Silicon. The `demo` environment provides conda, conda-workspaces, and VHS.
+
+```bash
+pixi run --locked --environment demo demos
+pixi run --locked --environment demo demo-check
+cp demos/generated/*.gif demos/recordings/
+```
+
+`demos` fills the package and weight caches under `/tmp/modelconda-demos` and installs a copy of
+the example workspace there, then records. The recordings run real inference, so they need network access the first time
+and about 500 MB for the weights. `demo-check` fails if a transcript in `demos/generated/` shows your user name,
+home directory or checkout path. The transcripts miss short-lived output, so watch each GIF before
+copying it.

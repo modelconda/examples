@@ -17,9 +17,8 @@ as a cross-platform artifact.
 The `workspace` Pixi environment keeps conda and conda-workspaces separate from
 base and the application environment. Neither model channel depends on this
 tooling plugin.
-The released conda-workspaces wheel is installed from PyPI into that tooling host
-because it is not available on pkgs/main. Its lockfile and activation dependencies
-come from pkgs/main. No PyPI packages are added to the model environment.
+The tooling host installs conda and conda-workspaces from conda-forge. Nothing from
+the tooling host goes into the model environment.
 
 Inspect [the example manifest](https://github.com/modelconda/examples/blob/main/examples/workspace/conda.toml).
 
