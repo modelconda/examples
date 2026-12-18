@@ -10,7 +10,7 @@ engine, and the runtime in a single conda solve, then runs the model through `co
 | `apps/notes-qa` | Answers questions over a folder of notes, with BGE embeddings for retrieval and Qwen 2.5 0.5B for the answers |
 | `apps/model-swap` | Serves every installed chat model behind one llama-swap endpoint. It is never published as a package, and it goes away once llama-swap discovers conda-model environments itself |
 | `standalone/` | Pixi manifests that build `doc-summarizer` as a single executable, with and without the model weights inside |
-| `examples/workspace` | A conda-workspaces project that declares an application environment and its tasks |
+| `examples/workspace` | A workspace manifest for conda-workspaces or pixi that declares an application environment and its tasks |
 
 The recipes for these applications live in
 [modelconda/recipes](https://github.com/modelconda/recipes), except `model-swap`, whose recipe is
@@ -23,10 +23,11 @@ pixi run --locked --environment dev check
 pixi run --locked --environment docs docs
 ```
 
-The tests stub the models and engines, so they run without weights. Until `conda-model-core` 0.2.0 is on a channel, the workspace installs it from its `v0.2.0` tag.
+The tests stub the models and engines, so they run without weights. The development workspace
+installs `conda-model-core` from its `v0.2.0` tag.
 
-The standalone workflows build the whole channel from `modelconda/recipes`. They need the published
-`modelconda` channel and stay off until it exists.
+The standalone workflows build the whole channel from `modelconda/recipes`, and only run when
+started by hand.
 
 ## Record the terminal demos
 
@@ -40,8 +41,8 @@ pixi run --locked --environment demo demo-check
 cp demos/generated/*.gif demos/recordings/
 ```
 
-`demos` fills the package and weight caches under `/tmp/modelconda-demos` and installs a copy of
-the example workspace there, then records. The recordings run real inference, so they need network access the first time
-and about 500 MB for the weights. `demo-check` fails if a transcript in `demos/generated/` shows your user name,
-home directory or checkout path. The transcripts miss short-lived output, so watch each GIF before
-copying it.
+`demos` fills the package and weight caches under `/tmp/modelconda-demos`, installs a copy of the
+example workspace there, and then records. The recordings run real inference, so the first run
+needs network access and about 500 MB for the weights. `demo-check` fails if a transcript in
+`demos/generated/` shows your user name, home directory, or checkout path. The transcripts miss
+output that's only on screen briefly, so watch each GIF before you copy it.
