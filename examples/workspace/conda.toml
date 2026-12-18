@@ -5,7 +5,7 @@ platforms = ["linux-64", "linux-aarch64", "osx-arm64", "win-64"]
 
 [dependencies]
 python = "3.13.*"
-doc-summarizer = "2.1.0"
+doc-summarizer = "==2.1.0"
 
 [environments]
 runtime = []

@@ -1,6 +1,7 @@
 # Your first application
 
-Install `doc-summarizer`, an application that depends on a model, and run it on a short text.
+Install `doc-summarizer`, an application that depends on a model, and run it on a short text. Each
+step has commands for conda and for pixi.
 
 In [your first model](https://modelconda.github.io/tutorials/first-model/), you picked the model
 yourself. Here the application's package picks it for you. The
@@ -11,47 +12,108 @@ how the dependencies connect.
 
 ## Before you start
 
-You need conda 25.5 or newer. If you don't have conda yet, install
-[Miniforge](https://conda-forge.org/download/). The packages run on Linux (x86-64 and ARM64),
-Windows (x86-64), and macOS on Apple Silicon.
+::::{tab-set}
+:sync-group: tool
 
-The application uses Qwen 2.5 0.5B, which downloads **491 MB** of weights on first use.
-It doesn't need the `conda model` plugin.
+:::{tab-item} conda
+:sync: conda
+
+You need conda 25.5 or newer. If you don't have conda yet, install
+[Miniforge](https://conda-forge.org/download/). The application doesn't need the `conda model`
+plugin.
+:::
+
+:::{tab-item} pixi
+:sync: pixi
+
+You need [pixi](https://pixi.sh/latest/installation/).
+:::
+::::
+
+The packages run on Linux (x86-64 and ARM64), Windows (x86-64), and macOS on Apple Silicon. The
+application uses Qwen 2.5 0.5B, which downloads **491 MB** of weights on first use.
 
 ## Install the application
+
+::::{tab-set}
+:sync-group: tool
+
+:::{tab-item} conda
+:sync: conda
 
 ```bash
 conda create -n summarize --override-channels -c modelconda -c conda-forge \
   python=3.13 doc-summarizer
-```
-
-The `doc-summarizer` package depends on Qwen's GGUF Q4_K_M build, so conda also installs
-`qwen2.5-0.5b`, `model-format`, `llamacpp-engine`, llama.cpp, and `conda-model-core`. You don't
-pick or match the engine yourself. Check what came with it:
-
-```bash
 conda list -n summarize
 ```
+:::
+
+:::{tab-item} pixi
+:sync: pixi
+
+```bash
+pixi init summarize -c modelconda -c conda-forge
+cd summarize
+pixi add doc-summarizer
+pixi list
+```
+:::
+::::
+
+The `doc-summarizer` package depends on Qwen's GGUF Q4_K_M build, so `qwen2.5-0.5b`,
+`model-format`, `llamacpp-engine`, llama.cpp, and `conda-model-core` come with it. You don't pick
+or match the engine yourself.
 
 ## Download the weights
 
-Activate the environment and fetch the weights with `cm`, which comes with `conda-model-core`:
+::::{tab-set}
+:sync-group: tool
+
+:::{tab-item} conda
+:sync: conda
 
 ```bash
 conda activate summarize
 cm fetch qwen2.5-0.5b
 ```
 
-The model package contains a pointer that pins the weight file's revision, size, and SHA-256
-digest. `cm fetch` checks the download against them and fails if anything doesn't match. If you
-installed the plugin in the first tutorial, `conda model fetch -n summarize qwen2.5-0.5b` does the
-same thing.
+If you installed the plugin in the first tutorial, `conda model fetch -n summarize qwen2.5-0.5b`
+does the same thing.
+:::
+
+:::{tab-item} pixi
+:sync: pixi
+
+```bash
+pixi run cm fetch qwen2.5-0.5b
+```
+:::
+::::
+
+`cm` comes with `conda-model-core`. The model package contains a pointer that pins the weight
+file's revision, size, and SHA-256 digest, and `cm fetch` fails if the download doesn't match.
 
 ## Summarize text
+
+::::{tab-set}
+:sync-group: tool
+
+:::{tab-item} conda
+:sync: conda
 
 ```bash
 doc-summarizer "Conda installs applications together with their dependencies. This prototype includes a model and its inference engine in that same dependency graph."
 ```
+:::
+
+:::{tab-item} pixi
+:sync: pixi
+
+```bash
+pixi run doc-summarizer "Conda installs applications together with their dependencies. This prototype includes a model and its inference engine in that same dependency graph."
+```
+:::
+::::
 
 llama.cpp generates the summary, so the wording changes from run to run. Qwen 0.5B is here for its
 small size, not its quality.
@@ -62,8 +124,6 @@ for how the cache is checked and cleaned up.
 
 ## Next steps
 
-- [Use conda-workspaces](../how-to/use-workspaces.md) to declare the environment and its tasks in
-  a manifest.
+- [Use a workspace](../how-to/use-workspaces.md) to declare the environment and its tasks in a
+  manifest.
 - [Author a model package](https://modelconda.github.io/recipes/package-authoring/).
-- Run the same packages [with pixi](https://modelconda.github.io/conda-model/pixi/) instead of
-  conda.
