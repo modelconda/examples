@@ -1,23 +1,23 @@
 # Serve many models
 
-Choose a router based on the servers you want to run:
+Two routers can serve several installed models behind one endpoint:
 
-- **llama-swap** starts and stops separate engine servers and routes requests between them. The
-  `model-swap` reference implementation below generates its configuration from the installed
-  inventory, model pointers and engine descriptors. Native llama-swap discovery is proposed in
-  #6.
-- **llama.cpp router** routes compatible models through llama.cpp itself. A model-less
-  `conda model serve` hand-off that discovers installed models and generates its router preset is
-  proposed, not implemented; see modelconda/conda-model#10.
-  The example below does not configure or start the llama.cpp router.
+- llama-swap starts and stops a separate engine server for each model and routes requests between
+  them. The `model-swap` example below generates its configuration from the installed inventory,
+  model pointers, and engine descriptors. Native model discovery in llama-swap is proposed in #6.
+- The llama.cpp router routes compatible models through llama.cpp itself. A `conda model serve`
+  without a model argument, which would find the installed models and write the router preset, is
+  proposed in modelconda/conda-model#10 but not implemented. This page doesn't set up the llama.cpp
+  router.
 
-Both approaches leave residency and routing policy to the serving tool, not conda-model. The rest
-of this page demonstrates one llama-swap integration, not a required interface for every deployment.
+With either router, the serving tool decides which models stay loaded and how requests are routed.
+conda-model only supplies the installed models. The rest of this page walks through one llama-swap
+integration. Other deployments can integrate differently.
 
 ## llama-swap example: model-swap
 
-`model-swap` does not depend on a particular model: install it alongside the models you want to
-serve. It generates a llama-swap configuration; llama-swap starts and stops the engine servers.
+`model-swap` doesn't depend on any particular model. Install it next to the models you want to
+serve. It writes a llama-swap configuration, and llama-swap starts and stops the engine servers.
 
 ### Install and inspect
 
@@ -33,28 +33,29 @@ model-swap models
 model-swap models --json
 ```
 
-The listing distinguishes models that can be served from those skipped and why. It reports declared
-`size_bytes` and `gpu_mem_floor` as inventory facts, not measured memory use. Installs are lazy:
-missing weights are skipped with a `cm fetch <model>` hint. Inventory presence checks use file type
-and size, not hashes; `models` and `config` do not verify weight integrity.
+The listing shows which models can be served, and which are skipped and why. It reports each
+model's declared `size_bytes` and `gpu_mem_floor` from the inventory. These are declared values, and
+`model-swap` doesn't measure memory use. Installs are lazy, so a model whose weights are missing is
+skipped with a `cm fetch <model>` hint. The inventory only checks each weight file's type and size,
+so `models` and `config` don't verify the weights' integrity.
 
-Before launching the proxy, `model-swap up` runs `cm fetch` for every model in the generated
-configuration. This hashes every present weight file in full, ignoring verification stamps. If a file
-is missing or corrupt, `cm fetch` repairs it from the verified cache or downloads it if needed; a
-failed fetch prevents the proxy from starting. This can take time and may require network access even
-without `--fetch`. Weights are not downloaded on a request.
+Before it starts the proxy, `model-swap up` runs `cm fetch` for every model in the generated
+configuration. That hashes every weight file in full and ignores earlier verification records. If a
+file is missing or corrupt, `cm fetch` restores it from the verified cache or downloads it again, and
+if a fetch fails, the proxy doesn't start. This can take a while and may need network access, even
+without `--fetch`. Requests never trigger a download.
 
-By default, models whose weights are absent at discovery are skipped. To fetch missing models before
-starting, use `--fetch`:
+By default, models whose weights are missing when `model-swap` looks for them are skipped. To fetch
+them before starting, use `--fetch`:
 
 ```bash
 model-swap up --fetch
 ```
 
-With no IDs, `--fetch` fetches models reported missing by inventory before generating the config.
-Alternatively, pass specific installed model IDs after `--fetch`. Fetching a model does not guarantee
-it is eligible for serving; protocol and descriptor checks still apply. The default listener is
-`127.0.0.1:8080`. In another terminal, request each model by its installed ID:
+Without model IDs, `--fetch` fetches every model the inventory reports as missing, then writes the
+configuration. You can also list specific installed model IDs after `--fetch`. A fetched model still
+has to pass the protocol and descriptor checks before it's served. The proxy listens on
+`127.0.0.1:8080` by default. In another terminal, request each model by its installed ID:
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/chat/completions \
@@ -66,26 +67,29 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 curl -s http://127.0.0.1:8080/running
 ```
 
-Without a policy, llama-swap's default group keeps one model resident at a time. The second request
-can unload the first model; inspect `/running` and the proxy log. Stop the foreground process with
-Ctrl-C. Newly installed models appear on the next `up`, not by hot reload. The app uses its own
-environment by default; activation or `conda run -n model-library model-swap up` selects it.
+Without a policy, llama-swap's default group keeps one model loaded at a time, so the second request
+can unload the first model. Check `/running` and the proxy log to see what's loaded. Stop the
+foreground process with Ctrl-C. Models you install later show up on the next `up`, since there's no
+hot reload. `model-swap` uses its own environment by default. Activate it, or run
+`conda run -n model-library model-swap up`.
 
 ### Model names in requests
 
-Clients request the installed model ID. The engine's `request_model` descriptor field declares the
-name its server expects: the local weights path, the installed ID or a literal name. When it differs
-from the installed ID, `model-swap` sets llama-swap's `useModelName` to rewrite the forwarded request.
-The response is not rewritten; an engine may return its upstream name, including a local weights path,
-in the response `model` field. An OpenAI serve entry without `request_model` is skipped with an
-`engine does not declare request_model; upgrade <engine>` hint; upgrade the engine package rather
-than guessing a name. To preserve this mapping, `model-swap` rejects pointer `engine_args` containing
-`--served-model-name`, `--alias` or `-a`, including their `=value` forms.
+Clients request a model by its installed ID. The engine descriptor's `request_model` field says
+which name the engine's server expects: the local weights path, the installed ID, or a fixed name.
+When that differs from the installed ID, `model-swap` sets llama-swap's `useModelName` so the
+forwarded request carries the name the engine expects. Responses aren't rewritten, so an engine may
+return its own name, possibly a local weights path, in the response's `model` field.
+
+An OpenAI serve entry without `request_model` is skipped with the hint
+`engine does not declare request_model; upgrade <engine>`. Upgrade the engine package instead of
+guessing a name. To keep this mapping intact, `model-swap` rejects pointer `engine_args` that contain
+`--served-model-name`, `--alias`, or `-a`, including their `=value` forms.
 
 ### Set a residency policy
 
-The following `policy.yaml` makes the one-at-a-time group explicit and unloads an idle model after
-600 seconds. Both listed models must be present in the generated configuration before starting:
+This `policy.yaml` makes the one-at-a-time group explicit and unloads a model after 600 seconds
+without requests. Both listed models must be in the generated configuration before you start:
 
 ```yaml
 ttl: 600
@@ -108,31 +112,35 @@ model-swap config --policy policy.yaml
 model-swap up --policy policy.yaml --fetch
 ```
 
-`config` prints the consumer's generated hand-off for inspection; `up` regenerates it. Policy may
-also set per-model `ttl` and tuning `engine_args`, applied after model-required pointer arguments.
-Policy `engine_args` are deliberate deployment overrides: flags that change the server's API model
-name, such as `--served-model-name`, `--alias` or `-a`, can invalidate the descriptor's request
-mapping. The `llama_swap` block passes supported proxy settings through. The generated `cmd`, `proxy`,
-`checkEndpoint` and `useModelName` are owned by the app and cannot be replaced by policy. Avoid
-putting secrets in a policy file: use llama-swap's `apiKeys` with environment macros for proxy
-authentication. The proxy defaults to no API key; upstream engines bind to loopback without one.
-Secure the deployment before exposing a non-loopback listener with `--listen`.
+`config` prints the generated configuration so you can inspect it, and `up` generates it again
+before starting. A policy can also set a `ttl` and tuning `engine_args` per model. Those are applied
+after the arguments the model's pointer requires.
+
+Policy `engine_args` are deliberate deployment overrides. Flags that change the model name the server
+reports, such as `--served-model-name`, `--alias`, or `-a`, can break the descriptor's request
+mapping. The `llama_swap` block passes supported proxy settings through to llama-swap. The generated
+`cmd`, `proxy`, `checkEndpoint`, and `useModelName` belong to `model-swap`, and a policy can't replace
+them.
+
+Keep secrets out of policy files. For proxy authentication, use llama-swap's `apiKeys` with
+environment macros. The proxy requires no API key by default, and the engines behind it listen on
+loopback without one. Secure the deployment before you expose a listener on another address with
+`--listen`.
 
 ### Example limitations
 
-- This example supports Unix (`linux-64`, `linux-aarch64`, `osx-arm64`) on the main channel only.
-  Windows command parsing is not verified. The conda-forge gap is tracked in
-  #9.
-- Only descriptor entries with `protocol: openai` are served. Decision and other protocols are
-  skipped. The verified llama-swap 262 binary routes `/v1/systemone`, but rejects
-  `capabilities.out: [decisions]`; that does not make decision serving part of this example.
-- llama-swap 262 supports group and matrix routing, but rejects a capacity router. Choose allowed
-  combinations manually; neither the inventory's weight sizes nor `gpu_mem_floor` determine actual
-  GPU fit. Context, concurrency and KV cache also matter. The planned DGX Spark exercise still needs
-  to record which inventory facts were sufficient, which policy numbers were chosen by hand, and
-  what `__gpu_mem` reported; no run or results are claimed here.
-- Readiness is derived as `<descriptor endpoint>/models`; descriptors do not declare a health
-  endpoint. `/v1/models` readiness has not been verified for every supported engine.
-- Launch paths and arguments cannot contain a literal `${`, which llama-swap interprets as a macro;
-  `request_model` values cannot contain it after substitution either. Launch arguments containing
-  newlines or carriage returns are also rejected.
+- This example runs on Unix (`linux-64`, `linux-aarch64`, `osx-arm64`) from the main channel only.
+  Command parsing on Windows hasn't been verified. The conda-forge gap is tracked in #9.
+- Only descriptor entries with `protocol: openai` are served, and decision and other protocols are
+  skipped. The verified llama-swap 262 binary routes `/v1/systemone` but rejects
+  `capabilities.out: [decisions]`, so decision serving isn't part of this example.
+- llama-swap 262 supports group and matrix routing but rejects a capacity router. Choose which models
+  can run together by hand. Neither the inventory's weight sizes nor `gpu_mem_floor` tell you whether
+  models actually fit in GPU memory, since context length, concurrency, and the KV cache also count.
+  A planned run on a DGX Spark still has to record which inventory facts were enough, which policy
+  numbers were chosen by hand, and what `__gpu_mem` reported. No results are claimed here.
+- Readiness is checked at `<descriptor endpoint>/models`, because descriptors don't declare a health
+  endpoint. `/v1/models` hasn't been verified as a readiness check for every supported engine.
+- Launch paths and arguments can't contain a literal `${`, which llama-swap reads as a macro, and
+  neither can `request_model` values after substitution. Launch arguments that contain newlines or
+  carriage returns are rejected too.
