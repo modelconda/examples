@@ -3,7 +3,7 @@
 The [conda-workspaces plugin](https://conda-incubator.github.io/conda-workspaces/)
 adds project-scoped environments, tasks, and locks to conda. Use it to run the
 application from the tutorial with a declared environment and repeatable tasks.
-Read [the three-interface graph](https://modelconda.org/explanation/architecture/#three-interfaces-one-core-package)
+Read [the three-interface graph](https://modelconda.github.io/explanation/architecture/#three-interfaces-one-core-package)
 to see why workspace tasks can use `cm` while the host also provides `conda model`.
 
 {{ workspace_demo }}
