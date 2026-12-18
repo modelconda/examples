@@ -5,7 +5,7 @@ Guidance for AI agents working in this repository.
 The applications here are consumers of ModelConda. Each one depends on a model package and on
 `conda-model-core >=0.2,<0.3`, and imports only the core names listed as stable for 0.2 in
 conda-model's
-[how it works](https://modelconda.org/conda-model/how-it-works/#where-the-code-lives-and-the-plugincore-split).
+[how it works](https://modelconda.github.io/conda-model/how-it-works/#where-the-code-lives-and-the-plugincore-split).
 
 Recipes for the published applications live in `modelconda/recipes`. A change that alters a
 recipe's rendered output needs a build-number bump there, under the rules in that repository's

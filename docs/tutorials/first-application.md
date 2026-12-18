@@ -4,9 +4,9 @@ Install `doc-summarizer` with its model and run it on synthetic text. The
 application uses the manager-neutral `conda-model-core` and runs without the optional
 `conda model` plugin.
 
-In the [model tutorial](https://modelconda.org/tutorials/first-model/), you select the model through the plugin.
+In the [model tutorial](https://modelconda.github.io/tutorials/first-model/), you select the model through the plugin.
 Here, the application recipe selects it. The
-[package graph](https://modelconda.org/explanation/architecture/#the-package-graph) shows the dependencies.
+[package graph](https://modelconda.github.io/explanation/architecture/#the-package-graph) shows the dependencies.
 
 ## Prerequisites
 
@@ -66,12 +66,12 @@ model quality.
 
 Subsequent runs reuse verified model files. This is different from a clean,
 offline first launch: the normal package contains a pointer, not the weight.
-See [materialization](https://modelconda.org/conda-model/how-it-works/#materialization-and-failures) for cache
+See [materialization](https://modelconda.github.io/conda-model/how-it-works/#materialization-and-failures) for cache
 verification and cleanup rules.
 
 ## Next steps
 
 - [Use conda-workspaces](../how-to/use-workspaces.md) to declare the environment and tasks.
-- [Use Pixi without the plugin](https://modelconda.org/conda-model/pixi/).
-- [Author a model package](https://modelconda.org/recipes/package-authoring/).
-- [Regenerate terminal recordings](https://modelconda.org/conda-model/how-to/documentation/#record-terminal-demos).
+- [Use Pixi without the plugin](https://modelconda.github.io/conda-model/pixi/).
+- [Author a model package](https://modelconda.github.io/recipes/package-authoring/).
+- [Regenerate terminal recordings](https://modelconda.github.io/conda-model/how-to/documentation/#record-terminal-demos).

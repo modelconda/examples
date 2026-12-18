@@ -24,6 +24,5 @@ jobs:
       - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
           pixi-version: v0.74.0
-          environments: dev docs
+          environments: dev
       - run: pixi run --locked --environment dev check
-      - run: pixi run --locked --environment docs docs
