@@ -8,6 +8,8 @@ In the [model tutorial](https://modelconda.github.io/tutorials/first-model/), yo
 Here, the application recipe selects it. The
 [package graph](https://modelconda.github.io/explanation/architecture/#the-package-graph) shows the dependencies.
 
+{{ application_demo }}
+
 ## Prerequisites
 
 - A checkout of this repository and [Pixi](https://pixi.sh/).
@@ -15,7 +17,7 @@ Here, the application recipe selects it. The
 - Network access for package downloads and the first model fetch.
 - Space for an environment and the **491 MB** Qwen GGUF weight file.
 
-Run commands from the repository root. Conda below runs from the isolated package
+Run commands from the repository root. Conda below runs from the isolated `workspace`
 environment, not your base environment. The packages come from the `modelconda`
 channel, which is built against conda-forge. Do not substitute a third-party runtime channel.
 On Windows use a Bash shell for the multi-line commands below.
@@ -25,8 +27,8 @@ Pixi build environment does not yet lock that platform.
 ## Install the application
 
 ```bash
-pixi run --locked --environment package conda create -y \
-  --prefix ./demos/.env/application --solver libmamba \
+pixi run --locked --environment workspace conda create -y \
+  --prefix ./demos/.env/application \
   --override-channels -c modelconda -c conda-forge \
   python=3.13 doc-summarizer
 ```
@@ -36,14 +38,14 @@ The recipe selects Qwen's GGUF Q4_K_M build explicitly. It brings in
 `llama.cpp`. You do not install or match the engine by hand.
 
 ```bash
-pixi run --locked --environment package conda list \
+pixi run --locked --environment workspace conda list \
   --prefix ./demos/.env/application
 ```
 
 ## Fetch and verify the model
 
 ```bash
-pixi run --locked --environment package conda run --no-capture-output \
+pixi run --locked --environment workspace conda run --no-capture-output \
   --prefix ./demos/.env/application cm fetch qwen2.5-0.5b
 ```
 
@@ -55,7 +57,7 @@ contains the pointer, without the weights.
 ## Summarize text
 
 ```bash
-pixi run --locked --environment package conda run --no-capture-output \
+pixi run --locked --environment workspace conda run --no-capture-output \
   --prefix ./demos/.env/application doc-summarizer \
   "Conda installs applications together with their dependencies. This prototype includes a model and its inference engine in that same dependency graph."
 ```
@@ -74,4 +76,4 @@ verification and cleanup rules.
 - [Use conda-workspaces](../how-to/use-workspaces.md) to declare the environment and tasks.
 - [Use Pixi without the plugin](https://modelconda.github.io/conda-model/pixi/).
 - [Author a model package](https://modelconda.github.io/recipes/package-authoring/).
-- [Regenerate terminal recordings](https://modelconda.github.io/conda-model/how-to/documentation/#record-terminal-demos).
+- [Record the terminal demos](https://github.com/modelconda/examples#record-the-terminal-demos).

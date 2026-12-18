@@ -1,14 +1,15 @@
 Source demos/_settings.tape
 Output demos/generated/workspace.gif
+Output demos/generated/workspace.txt
 Require pixi
 
 Hide
-Type `eval "$(pixi shell-hook -s bash -e workspace)"`
+Type `eval "$(pixi shell-hook --locked -s bash -e demo)"`
 Enter
 Sleep 2s
-Type `conda() { command conda "$@" 2>&1 | sed "s|$PWD|<checkout>|g"; }`
+Type `conda() { command conda "$@" 2>&1 | sed -e "s|$(pwd -P)|<checkout>|g" -e "s|$PWD|<checkout>|g" -e "s|$HOME|~|g"; }`
 Enter
-Type `export PS1='$ ' && set -e -o pipefail && clear`
+Type `export PS1='$ ' && set -e -o pipefail && cd "$DEMO_ROOT/workspace" && clear`
 Enter
 Wait+Line /^\$ *$/
 Show

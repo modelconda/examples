@@ -29,13 +29,13 @@ recordings = Path(__file__).resolve().parents[1] / "demos" / "recordings"
 html_extra_path = [str(recordings)] if recordings.is_dir() else []
 myst_substitutions = {
     f"{name}_demo": (
-        f'<a href="../../{name}.gif"><img alt="{name.title()} terminal demo. '
+        f'<a href="../../{name}.gif"><img alt="Terminal demo. '
         f'Follow the commands in the text walkthrough below." '
         f'style="width:100%" src="../../{name}.gif" loading="lazy"></a>'
         if (recordings / f"{name}.gif").is_file()
-        else "The optional recording can be generated locally using the documentation guide."
+        else "The terminal recording is missing. The repository README explains how to record it."
     )
-    for name in ("workspace",)
+    for name in ("application", "workspace")
 }
 html_theme_options = {
     "accent_color": "green",

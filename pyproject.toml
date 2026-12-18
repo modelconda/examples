@@ -58,6 +58,36 @@ myst-parser = ">=3,<6"
 docs = { cmd = "sphinx-build -W --keep-going -n -b dirhtml docs docs/_build/dirhtml", depends-on = ["docs-assets"], description = "Build documentation" }
 docs-assets = { cmd = "npm ci --prefix docs --ignore-scripts --no-audit --no-fund && python -c \"import shutil; shutil.copytree('docs/node_modules/mermaid/dist', 'docs/_static/mermaid', dirs_exist_ok=True)\"", description = "Install locked local Mermaid assets" }
 
+# The tooling host for the tutorials: conda and conda-workspaces, kept out of base and out of the
+# application environments.
+[tool.pixi.feature.workspace]
+channels = ["https://conda.anaconda.org/modelconda", "conda-forge"]
+
+[tool.pixi.feature.workspace.dependencies]
+python = "3.13.*"
+conda = ">=26.10"
+conda-workspaces = ">=0.14,<0.15"
+
+# Records the terminal demos on the recording host.
+[tool.pixi.feature.demo]
+channels = ["https://conda.anaconda.org/modelconda", "conda-forge"]
+platforms = ["osx-arm64"]
+
+[tool.pixi.feature.demo.dependencies]
+vhs = ">=2"
+ttyd = "*"
+
+[tool.pixi.feature.demo.activation.env]
+DEMO_ROOT = "/tmp/modelconda-demos"
+CONDA_MODEL_CACHE = "/tmp/modelconda-demos/cache"
+
+[tool.pixi.feature.demo.tasks]
+demo-prepare = { cmd = "bash demos/demo.sh prepare", description = "Fill the package and weight caches for recording" }
+demos = { cmd = "vhs demos/application.tape && vhs demos/workspace.tape", depends-on = ["demo-prepare"], description = "Record the terminal demos" }
+demo-check = { cmd = "bash demos/demo.sh check", description = "Check the recordings for home paths" }
+
 [tool.pixi.environments]
 dev = { features = ["dev"] }
 docs = { features = ["docs"], no-default-feature = true }
+workspace = { features = ["workspace"], no-default-feature = true }
+demo = { features = ["workspace", "demo"], no-default-feature = true }
