@@ -1,73 +1,69 @@
 # Use conda-workspaces
 
-The [conda-workspaces plugin](https://conda-incubator.github.io/conda-workspaces/)
-adds project-scoped environments, tasks, and locks to conda. Use it to run the
-application from the tutorial with a declared environment and repeatable tasks.
-Read [the three-interface graph](https://modelconda.github.io/explanation/architecture/#three-interfaces-one-core-package)
-to see why workspace tasks can use `cm` while the host also provides `conda model`.
+The [conda-workspaces plugin](https://conda-incubator.github.io/conda-workspaces/) adds
+project environments, tasks, and lock files to conda. This guide runs the application from
+[your first application](../tutorials/first-application.md) from a manifest that declares its
+environment and tasks.
+[The three-interface graph](https://modelconda.github.io/explanation/architecture/#three-interfaces-one-core-package)
+explains why the tasks use `cm`.
 
 {{ workspace_demo }}
 
-The recording uses the prepared Apple Silicon example and a local lock.
-Follow the commands below to prepare it yourself. The lock has not been published
-as a cross-platform artifact.
+## Install conda-workspaces
 
-## Prepare the tool host
-
-The `workspace` Pixi environment keeps conda and conda-workspaces separate from
-base and the application environment. Neither model channel depends on this
-tooling plugin.
-The tooling host installs conda and conda-workspaces from conda-forge. Nothing from
-the tooling host goes into the model environment.
-
-Inspect [the example manifest](https://github.com/modelconda/examples/blob/main/examples/workspace/conda.toml).
+Install the plugin into your base environment:
 
 ```bash
-pixi run --locked --environment workspace conda workspace \
-  --file "$PWD/examples/workspace/conda.toml" install -e runtime -y
+conda install -n base -c conda-forge "conda-workspaces>=0.14"
 ```
 
-Run these commands from the repository root. The example uses only the
-`modelconda` channel and conda-forge for the application graph.
-Use the absolute manifest path shown here: the released plugin can resolve task
-prefixes incorrectly when given a relative path containing directories.
+The plugin only manages the workspace. Nothing from it goes into the model environment.
 
-## Run declared tasks
+## Get the manifest
+
+Save [the example manifest](https://github.com/modelconda/examples/blob/main/examples/workspace/conda.toml)
+as `conda.toml` in a new directory, and run the commands below from that directory. It declares
+one environment, `runtime`, with `doc-summarizer` from the `modelconda` channel and conda-forge,
+and two tasks:
+
+```toml
+[tasks]
+fetch = { cmd = "cm fetch qwen2.5-0.5b", description = "Fetch and verify the pinned model" }
+summarize = { cmd = "doc-summarizer '...'", description = "Summarize synthetic text with the packaged model" }
+```
+
+## Install the environment
 
 ```bash
-pixi run --locked --environment workspace conda task \
-  --file "$PWD/examples/workspace/conda.toml" list
-pixi run --locked --environment workspace conda task \
-  --file "$PWD/examples/workspace/conda.toml" run -e runtime fetch
-pixi run --locked --environment workspace conda task \
-  --file "$PWD/examples/workspace/conda.toml" run -e runtime summarize
+conda workspace install -e runtime -y
 ```
 
-`fetch` downloads and verifies the weights before `summarize` runs inference.
-Neither task relies on conda-model being installed into the tooling host.
+This solves the environment, writes the result to `conda.lock` next to the manifest, and installs
+it.
 
-## Reinstall from the local lock
+## Run the tasks
 
 ```bash
-pixi run --locked --environment workspace conda workspace \
-  --file "$PWD/examples/workspace/conda.toml" install -e runtime --locked -y
+conda task list
+conda task run -e runtime fetch
+conda task run -e runtime summarize
 ```
 
-:::{warning}
-This example initially targets **osx-arm64**, the recording host. Its generated
-`conda.lock` contains local package URLs and is deliberately ignored by Git.
-It is not a published, portable lock and must be regenerated for another checkout.
-Change the target platform and build the matching native channel before trying
-another host. Cross-platform solving does not prove inference on that hardware.
-:::
+`fetch` downloads the weights and checks them against the model's pointer. `summarize` then runs
+the application. Neither task needs the `conda model` plugin.
+
+## Reinstall the locked builds
+
+```bash
+conda workspace install -e runtime --locked -y
+```
+
+`--locked` installs exactly the builds in `conda.lock` without solving again. The lock covers
+Linux (x86-64 and ARM64), Windows (x86-64), and macOS on Apple Silicon. Commit it in your own
+project to reinstall the same builds elsewhere.
 
 ## Limits
 
-Workspace locking fixes package artifacts. The model pointer fixes the remote
-weight bytes. This does not add a VRAM reporter to a plugin-free application
-environment, provide weight attestations, or make thin-pointer packages work
-offline before fetching.
-
-Workspace OCI images require HTTP(S) package URLs reachable from the builder.
-This example's local channel cannot be used directly for an image. Packaging
-weights for offline first inference is separate work.
+The lock fixes the package builds, and the model's pointer fixes the weight files. Neither makes
+the weights available offline before the first `fetch`. The environment also has no GPU memory
+check, since that comes from the `conda model` plugin.
